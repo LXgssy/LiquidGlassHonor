@@ -17,6 +17,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -51,8 +53,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -279,14 +288,14 @@ private fun MainTabsScreen() {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+                .padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = if (tab == 0) "荣耀液态玻璃" else "关于",
                 color = titleColor,
-                fontSize = 34.sp,
-                lineHeight = 40.sp,
+                fontSize = 36.sp,
+                lineHeight = 42.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
@@ -514,34 +523,44 @@ private fun MainPage() {
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(176.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            KsuStatusCard(
+                title = when {
+                    !connected && framework == "等待框架连接" -> "连接中…"
+                    !connected -> "未激活"
+                    scope == "尚未勾选应用" -> "未勾选作用域"
+                    else -> "工作中"
+                },
+                version = "版本: $versionName",
+                scopeLine = "作用域: $scopeValue",
+                state = when {
+                    !connected && framework == "等待框架连接" -> KsuStatusState.Waiting
+                    connected && scope != "尚未勾选应用" -> KsuStatusState.Working
+                    else -> KsuStatusState.Warning
+                },
+                badge = if (connected) "已连接" else "LSPosed",
+            )
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 26.dp,
+                colors = glassCardColors(),
             ) {
-                StatusCard(
-                    title = when {
-                        connected -> "已连接"
-                        framework == "等待框架连接" -> "连接中…"
-                        else -> "未连接"
-                    },
-                    subtitle = if (connected) "版本: $framework" else "版本: 未运行",
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    QuotaCard(
-                        label = "作用域",
-                        value = scopeValue,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    KsuInfoRow(KsuGlyph.Hash, "模块版本", versionName)
+                    KsuInfoRow(KsuGlyph.Layers, "框架版本", framework)
+                    KsuInfoRow(
+                        KsuGlyph.Phone,
+                        "设备型号",
+                        "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
                     )
-                    QuotaCard(
-                        label = "模块版本",
-                        value = versionName,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        compact = true,
+                    KsuInfoRow(
+                        KsuGlyph.Android,
+                        "Android 版本",
+                        "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                     )
+                    KsuInfoRow(KsuGlyph.Fingerprint, "系统指纹", Build.FINGERPRINT)
                 }
             }
         }
@@ -552,49 +571,27 @@ private fun MainPage() {
                 cornerRadius = 26.dp,
                 colors = glassCardColors(),
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
-                    StackInfoRow("框架版本", framework)
-                    Spacer(Modifier.height(18.dp))
-                    StackInfoRow("Android 版本", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                }
-            }
-        }
-
-        item {
-            CirnoSectionTitle("适配诊断")
-        }
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 26.dp,
-                colors = glassCardColors(),
-            ) {
-                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
-                    Text(
-                        text = failureLabel,
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "检测到异常时自动记录，仅保存在本机，不含聊天内容。",
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = cs.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                    Spacer(Modifier.height(4.dp))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (manualAvailable || failuresText.isNotEmpty()) {
-                            TextButton(
-                                text = "查看记录",
-                                onClick = { reportDialog = buildReport(context) },
+                        KsuGlyphIcon(KsuGlyph.Shield)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "适配诊断",
+                                fontSize = 18.sp,
+                                lineHeight = 23.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = failureLabel,
+                                fontSize = 14.sp,
+                                lineHeight = 19.sp,
+                                color = cs.onSurfaceVariantSummary,
                             )
                         }
                         TextButton(
@@ -603,33 +600,49 @@ private fun MainPage() {
                             onClick = { startCollect() },
                         )
                     }
+                    if (manualAvailable || failuresText.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(
+                                text = "查看记录",
+                                onClick = { reportDialog = buildReport(context) },
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        item {
-            CirnoSectionTitle("使用指南")
-        }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 26.dp,
                 colors = glassCardColors(),
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
-                    Text(
-                        text = "在 LSPosed 中启用本模块，勾选微信和/或 QQ，然后重新打开对应应用即可生效。",
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp,
-                        color = cs.onSurface,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "模块不向微信和 QQ 的设置页面注入任何选项，所有液态玻璃效果会按作用域自动适配。",
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = cs.onSurfaceVariantSummary,
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KsuGlyphIcon(KsuGlyph.Book)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "使用指南",
+                            fontSize = 18.sp,
+                            lineHeight = 23.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "在 LSPosed 中启用本模块，勾选微信和/或 QQ，然后重新打开对应应用即可生效。",
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            color = cs.onSurfaceVariantSummary,
+                        )
+                    }
                 }
             }
         }
@@ -711,34 +724,239 @@ private fun CirnoBanner(text: String) {
 
 @Composable
 private fun UpdateBanner(tag: String, onClick: () -> Unit) {
-    val cs = MiuixTheme.colorScheme
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        cornerRadius = 22.dp,
-        colors = glassCardColors(),
+        cornerRadius = 24.dp,
+        colors = CardDefaults.defaultColors(color = Color(0xFFFFF4DA).copy(alpha = 0.94f)),
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Text(
+            text = "发现新版本：$tag，点击升级！",
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFFE68A00),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+        )
+    }
+}
+
+private enum class KsuStatusState { Working, Waiting, Warning }
+
+@Composable
+private fun KsuStatusCard(
+    title: String,
+    version: String,
+    scopeLine: String,
+    state: KsuStatusState,
+    badge: String,
+) {
+    val cs = MiuixTheme.colorScheme
+    val accent = when (state) {
+        KsuStatusState.Working -> Color(0xFF34C759)
+        KsuStatusState.Waiting -> Color(0xFFFF9F0A)
+        KsuStatusState.Warning -> Color(0xFFD93025)
+    }
+    val background = when (state) {
+        KsuStatusState.Working -> Color(0xFFD6F5E2)
+        KsuStatusState.Waiting -> Color(0xFFFFF1CF)
+        KsuStatusState.Warning -> Color(0xFFFFE2DF)
+    }.copy(alpha = 0.9f)
+    Card(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 144.dp),
+        cornerRadius = 28.dp,
+        colors = CardDefaults.defaultColors(color = background),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 144.dp)
+                .clip(RoundedCornerShape(28.dp)),
+        ) {
+            KsuCheckWatermark(
+                color = accent,
+                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 18.dp, y = 18.dp).size(138.dp),
+            )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 20.dp)) {
+                Text(
+                    text = title,
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = version,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accent.copy(alpha = 0.18f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = badge,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF3A3A3C),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = scopeLine,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KsuCheckWatermark(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stroke = 10.dp.toPx()
+        val radius = size.minDimension * 0.42f
+        drawCircle(
+            color = color.copy(alpha = 0.30f),
+            radius = radius,
+            center = Offset(size.width * 0.58f, size.height * 0.55f),
+            style = Stroke(width = stroke),
+        )
+        val check = Path().apply {
+            moveTo(size.width * 0.38f, size.height * 0.55f)
+            lineTo(size.width * 0.52f, size.height * 0.69f)
+            lineTo(size.width * 0.78f, size.height * 0.39f)
+        }
+        drawPath(
+            path = check,
+            color = color.copy(alpha = 0.48f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+private enum class KsuGlyph { Hash, Layers, Phone, Android, Fingerprint, Shield, Book }
+
+@Composable
+private fun KsuInfoRow(glyph: KsuGlyph, title: String, value: String) {
+    val cs = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KsuGlyphIcon(glyph)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
             Text(
-                text = "发现新版本",
-                fontSize = 14.sp,
+                text = title,
+                fontSize = 18.sp,
+                lineHeight = 23.sp,
                 fontWeight = FontWeight.Bold,
                 color = cs.onSurface,
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = tag,
-                fontSize = 22.sp,
-                lineHeight = 27.sp,
-                fontWeight = FontWeight.Bold,
-                color = cs.onSurface,
+                text = value,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                color = cs.onSurfaceVariantSummary,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "点击查看 GitHub Release",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = cs.primary,
-            )
+        }
+    }
+}
+
+@Composable
+private fun KsuGlyphIcon(glyph: KsuGlyph) {
+    val tint = MiuixTheme.colorScheme.onSurface
+    Box(Modifier.width(30.dp).height(30.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(26.dp)) {
+            val strokeWidth = 2.2.dp.toPx()
+            val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val w = size.width
+            val h = size.height
+            when (glyph) {
+                KsuGlyph.Hash -> {
+                    drawLine(tint, Offset(w * 0.36f, h * 0.12f), Offset(w * 0.28f, h * 0.88f), strokeWidth, StrokeCap.Round)
+                    drawLine(tint, Offset(w * 0.68f, h * 0.12f), Offset(w * 0.60f, h * 0.88f), strokeWidth, StrokeCap.Round)
+                    drawLine(tint, Offset(w * 0.12f, h * 0.36f), Offset(w * 0.88f, h * 0.36f), strokeWidth, StrokeCap.Round)
+                    drawLine(tint, Offset(w * 0.10f, h * 0.64f), Offset(w * 0.86f, h * 0.64f), strokeWidth, StrokeCap.Round)
+                }
+                KsuGlyph.Layers -> {
+                    val p1 = Path().apply {
+                        moveTo(w * 0.5f, h * 0.14f); lineTo(w * 0.90f, h * 0.34f)
+                        lineTo(w * 0.5f, h * 0.54f); lineTo(w * 0.10f, h * 0.34f); close()
+                    }
+                    drawPath(p1, tint, style = stroke)
+                    val p2 = Path().apply {
+                        moveTo(w * 0.14f, h * 0.56f); lineTo(w * 0.5f, h * 0.74f); lineTo(w * 0.86f, h * 0.56f)
+                    }
+                    drawPath(p2, tint, style = stroke)
+                }
+                KsuGlyph.Phone -> {
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(w * 0.23f, h * 0.08f),
+                        size = Size(w * 0.54f, h * 0.84f),
+                        cornerRadius = CornerRadius(3.dp.toPx()),
+                        style = stroke,
+                    )
+                    drawLine(tint, Offset(w * 0.42f, h * 0.80f), Offset(w * 0.58f, h * 0.80f), strokeWidth, StrokeCap.Round)
+                }
+                KsuGlyph.Android -> {
+                    drawCircle(tint, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.55f), style = stroke)
+                    drawLine(tint, Offset(w * 0.5f, h * 0.34f), Offset(w * 0.5f, h * 0.56f), strokeWidth, StrokeCap.Round)
+                    drawCircle(tint, radius = w * 0.035f, center = Offset(w * 0.5f, h * 0.70f))
+                }
+                KsuGlyph.Fingerprint -> {
+                    val insetStep = 3.5.dp.toPx()
+                    for (i in 0..2) {
+                        val inset = i * insetStep
+                        drawArc(
+                            color = tint,
+                            startAngle = 200f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            topLeft = Offset(w * 0.12f + inset, h * 0.26f + inset),
+                            size = Size(w * 0.76f - inset * 2, h * 0.70f - inset * 2),
+                            style = stroke,
+                        )
+                    }
+                    drawLine(tint, Offset(w * 0.5f, h * 0.60f), Offset(w * 0.5f, h * 0.86f), strokeWidth, StrokeCap.Round)
+                }
+                KsuGlyph.Shield -> {
+                    val shield = Path().apply {
+                        moveTo(w * 0.5f, h * 0.08f); lineTo(w * 0.86f, h * 0.20f)
+                        lineTo(w * 0.84f, h * 0.56f)
+                        quadraticTo(w * 0.78f, h * 0.78f, w * 0.5f, h * 0.92f)
+                        quadraticTo(w * 0.22f, h * 0.78f, w * 0.16f, h * 0.56f)
+                        lineTo(w * 0.14f, h * 0.20f); close()
+                    }
+                    drawPath(shield, tint, style = stroke)
+                    drawLine(tint, Offset(w * 0.5f, h * 0.20f), Offset(w * 0.5f, h * 0.80f), strokeWidth * 0.8f, StrokeCap.Round)
+                }
+                KsuGlyph.Book -> {
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(w * 0.18f, h * 0.12f),
+                        size = Size(w * 0.64f, h * 0.76f),
+                        cornerRadius = CornerRadius(2.dp.toPx()),
+                        style = stroke,
+                    )
+                    drawLine(tint, Offset(w * 0.34f, h * 0.38f), Offset(w * 0.66f, h * 0.38f), strokeWidth, StrokeCap.Round)
+                    drawLine(tint, Offset(w * 0.34f, h * 0.58f), Offset(w * 0.60f, h * 0.58f), strokeWidth, StrokeCap.Round)
+                }
+            }
         }
     }
 }
