@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.aiexile.liquidglass"
         minSdk = 33
         targetSdk = 34
-        versionCode = providers.gradleProperty("releaseCode").map { it.toInt() }.orElse(4).get()
-        versionName = providers.gradleProperty("releaseVersion").orElse("1.0.3").get()
+        versionCode = providers.gradleProperty("releaseCode").map { it.toInt() }.orElse(5).get()
+        versionName = providers.gradleProperty("releaseVersion").orElse("1.0.4").get()
     }
 
     buildFeatures {

@@ -310,12 +310,13 @@ internal object ModuleConnection {
     }
 }
 
-internal data class PromptDialog(val title: String, val message: String, val openGithub: Boolean = false)
+internal data class PromptDialog(val title: String, val message: String, val openDownload: Boolean = false)
 
 internal object ReleaseUi {
     var releaseTag by mutableStateOf<String?>(null)
     var checking by mutableStateOf(false)
     var prompt by mutableStateOf<PromptDialog?>(null)
+    var autoPromptedTag: String? = null
 }
 
 private fun recordFrameworkFailure(context: Context, reason: String) {
@@ -364,6 +365,7 @@ class SettingsActivity : ComponentActivity() {
         const val MIUIX_URL = "https://github.com/compose-miuix-ui/miuix"
         const val URL = "https://github.com/$REPOSITORY"
         const val AUTHOR_COOLAPK_URL = "https://www.coolapk.com/u/32675019"
+        const val UPDATE_DOWNLOAD_URL = "https://pan.quark.cn/s/ab6cdfae4f7c"
 
         @JvmStatic
         fun updateRelease(error: String?, manual: Boolean) {
@@ -371,7 +373,18 @@ class SettingsActivity : ComponentActivity() {
             val tag = ReleaseCheck.available(context)
             ReleaseUi.releaseTag = tag
             ReleaseUi.checking = ReleaseCheck.checking && ReleaseCheck.manualPending
-            if (!manual || ReleaseCheck.checking) return
+            if (ReleaseCheck.checking) return
+            if (!manual) {
+                if (error == null && tag != null && ReleaseUi.autoPromptedTag != tag) {
+                    ReleaseUi.autoPromptedTag = tag
+                    ReleaseUi.prompt = PromptDialog(
+                        title = "发现新版本 $tag",
+                        message = "点击立即更新前往夸克网盘下载最新安装包。",
+                        openDownload = true,
+                    )
+                }
+                return
+            }
             val title = when {
                 error != null -> "检查更新失败"
                 tag == null -> "已是最新版本"
@@ -380,9 +393,9 @@ class SettingsActivity : ComponentActivity() {
             val detail = when {
                 error != null -> error
                 tag == null -> "当前版本与 GitHub 正式版一致或更新。"
-                else -> "前往 GitHub 查看更新说明和安装包。"
+                else -> "前往夸克网盘下载最新安装包。"
             }
-            ReleaseUi.prompt = PromptDialog(title, detail, openGithub = error == null && tag != null)
+            ReleaseUi.prompt = PromptDialog(title, detail, openDownload = error == null && tag != null)
         }
     }
 
@@ -545,17 +558,17 @@ private fun MainTabsScreen() {
                     onClick = { ReleaseUi.prompt = null },
                     modifier = Modifier.weight(1f),
                 )
-                if (prompt.openGithub) {
+                if (prompt.openDownload) {
                     Button(
                         onClick = {
                             ReleaseUi.prompt = null
-                            openUrl(context, ReleaseCheck.PAGE)
+                            openUrl(context, SettingsActivity.UPDATE_DOWNLOAD_URL)
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
                         Text(
-                            text = "打开 GitHub",
+                            text = "立即更新",
                             style = MiuixTheme.textStyles.button,
                             fontWeight = FontWeight.Medium,
                         )
@@ -687,7 +700,7 @@ private fun MainPage() {
         }
 
         ReleaseUi.releaseTag?.let { tag ->
-            item { UpdateBanner(tag) { openUrl(context, ReleaseCheck.PAGE) } }
+            item { UpdateBanner(tag) { openUrl(context, SettingsActivity.UPDATE_DOWNLOAD_URL) } }
         }
 
         item {
@@ -1497,12 +1510,19 @@ private fun AboutAuthorRow(
                     .border(1.dp, cs.dividerLine, RoundedCornerShape(50)),
             )
             Spacer(Modifier.width(9.dp))
-            Text(
-                text = name,
-                style = MiuixTheme.textStyles.body1,
-                color = cs.primary,
-                fontWeight = FontWeight.Medium,
-            )
+            Column(horizontalAlignment = Alignment.Start) {
+                Text(
+                    text = name,
+                    style = MiuixTheme.textStyles.body1,
+                    color = cs.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "我的酷安主页",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = cs.onSurfaceVariantSummary,
+                )
+            }
             Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier

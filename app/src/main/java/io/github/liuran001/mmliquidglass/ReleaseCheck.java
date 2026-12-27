@@ -48,7 +48,10 @@ final class ReleaseCheck {
         }
         long now = System.currentTimeMillis();
         long age = now - cache(app).getLong("attempt", 0);
-        if (!manual && age >= 0 && age < 6 * 60 * 60 * 1000L) return;
+        if (!manual && age >= 0 && age < 6 * 60 * 60 * 1000L) {
+            SettingsActivity.updateRelease(null, false);
+            return;
+        }
         checking = true;
         manualPending = manual;
         cache(app).edit().putLong("attempt", now).apply();
