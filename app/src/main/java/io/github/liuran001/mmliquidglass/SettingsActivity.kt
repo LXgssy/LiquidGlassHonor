@@ -42,8 +42,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -69,8 +74,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.libxposed.service.XposedService
@@ -383,6 +390,10 @@ class SettingsActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         setContent {
             MiuixAppTheme { MainTabsScreen() }
         }
@@ -406,6 +417,18 @@ class SettingsActivity : ComponentActivity() {
         FairMemory.stop(this)
         super.onDestroy()
     }
+}
+
+@Composable
+private fun immersiveListPadding(bottomClearance: Dp): PaddingValues {
+    val nav = WindowInsets.navigationBars.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = 12.dp + nav.calculateStartPadding(direction),
+        end = 12.dp + nav.calculateEndPadding(direction),
+        top = 4.dp,
+        bottom = bottomClearance + nav.calculateBottomPadding(),
+    )
 }
 
 @Composable
@@ -464,8 +487,10 @@ private fun MainTabsScreen() {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(bottom = 8.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     HonorGlassBottomBar(
                         modifier = Modifier.width(200.dp),
@@ -640,13 +665,8 @@ private fun MainPage() {
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
-        contentPadding = PaddingValues(
-            start = 12.dp,
-            end = 12.dp,
-            top = 4.dp,
-            bottom = 96.dp,
-        ),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = immersiveListPadding(96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val connectionFailed = !connected && (framework != "等待框架连接" || reportedConnectionFailure)
@@ -1301,13 +1321,8 @@ private fun AboutPage() {
     val framework = ModuleConnection.framework
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
-        contentPadding = PaddingValues(
-            start = 12.dp,
-            end = 12.dp,
-            top = 4.dp,
-            bottom = 96.dp,
-        ),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = immersiveListPadding(96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
