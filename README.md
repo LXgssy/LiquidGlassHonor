@@ -4,7 +4,7 @@ LiquidGlassHonor 是一个 Android LSPosed 模块，为微信和 QQ 提供荣耀
 
 - 作者：LXgssy
 - 基于开源项目：[AieXile/WeChat_LiquidGlass](https://github.com/AieXile/WeChat_LiquidGlass)
-- 原项目作者：liuran001
+- 原项目：[liuran001/WeChat-LiquidGlass](https://github.com/liuran001/WeChat-LiquidGlass)（作者：liuran001）
 
 ## 功能
 
@@ -49,6 +49,7 @@ https://github.com/LXgssy/LiquidGlassHonor/releases
 本项目基于 [AieXile/WeChat_LiquidGlass](https://github.com/AieXile/WeChat_LiquidGlass) 改造，遵循 MIT 许可证。使用到的开源项目包括：
 
 - [AieXile/WeChat_LiquidGlass](https://github.com/AieXile/WeChat_LiquidGlass)
+- [liuran001/WeChat-LiquidGlass](https://github.com/liuran001/WeChat-LiquidGlass)
 - [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)
 - [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)
 - [Jetpack Compose](https://developer.android.com/jetpack/compose)

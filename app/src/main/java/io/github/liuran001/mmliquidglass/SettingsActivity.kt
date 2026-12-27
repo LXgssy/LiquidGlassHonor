@@ -197,6 +197,11 @@ class SettingsActivity : ComponentActivity() {
         const val UPSTREAM_OWNER = "AieXile"
         const val UPSTREAM_PROJECT = "WeChat_LiquidGlass"
         const val UPSTREAM_URL = "https://github.com/$UPSTREAM_OWNER/$UPSTREAM_PROJECT"
+        const val ORIGINAL_OWNER = "liuran001"
+        const val ORIGINAL_PROJECT = "WeChat-LiquidGlass"
+        const val ORIGINAL_URL = "https://github.com/$ORIGINAL_OWNER/$ORIGINAL_PROJECT"
+        const val ANDROID_LIQUID_GLASS_URL = "https://github.com/Kyant0/AndroidLiquidGlass"
+        const val MIUIX_URL = "https://github.com/compose-miuix-ui/miuix"
         const val URL = "https://github.com/$REPOSITORY"
 
         @JvmStatic
@@ -674,111 +679,140 @@ private fun AboutPage(padding: PaddingValues) {
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-            item {
-                SmallTitle(
-                    text = "项目信息",
-                    insideMargin = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
-                )
-            }
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp,
-                    colors = CardDefaults.defaultColors(),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
-                        Text(
-                            text = "荣耀液态玻璃",
-                            style = MiuixTheme.textStyles.headline1,
-                            color = cs.onSurface,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "LiquidGlassHonor · 版本 $versionName",
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurfaceVariantSummary,
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(top = 14.dp, bottom = 2.dp), color = cs.dividerLine)
-                        AboutInfoRow("作者", "LXgssy")
-                        HorizontalDivider(color = cs.dividerLine)
-                        AboutInfoRow(
-                            name = "开源项目",
-                            value = "AieXile/WeChat_LiquidGlass",
-                            valueColor = cs.primary,
-                            onClick = { openUrl(context, SettingsActivity.UPSTREAM_URL) },
-                        )
-                        HorizontalDivider(color = cs.dividerLine)
-                        AboutInfoRow("原项目作者", "liuran001")
-                        HorizontalDivider(color = cs.dividerLine)
-                        AboutInfoRow(
-                            name = "项目地址",
-                            value = "github.com/LXgssy/LiquidGlassHonor",
-                            valueColor = cs.primary,
-                            onClick = { openUrl(context, SettingsActivity.URL) },
-                        )
-                    }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                colors = CardDefaults.defaultColors(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
+                    Text(
+                        text = "荣耀液态玻璃",
+                        style = MiuixTheme.textStyles.headline1,
+                        color = cs.onSurface,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "LiquidGlassHonor · 版本 $versionName",
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(top = 14.dp, bottom = 2.dp), color = cs.dividerLine)
+                    AboutInfoRow("作者", "LXgssy")
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutInfoRow(
+                        name = "项目地址",
+                        value = "github.com/LXgssy/LiquidGlassHonor",
+                        valueColor = cs.primary,
+                        onClick = { openUrl(context, SettingsActivity.URL) },
+                    )
                 }
             }
-            item {
-                SmallTitle(
-                    text = "开源项目",
-                    insideMargin = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
-                )
-            }
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp,
-                    colors = CardDefaults.defaultColors(),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
-                        Text(
-                            text = "AieXile/WeChat_LiquidGlass",
-                            style = MiuixTheme.textStyles.title4,
-                            color = cs.onSurface,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "本模块基于 AieXile/WeChat_LiquidGlass 开源项目改造，使用其液态玻璃底栏方案并适配为独立模块。",
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurfaceVariantSummary,
-                            lineHeight = 19.sp,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                            TextButton(
-                                text = "查看开源项目",
-                                onClick = { openUrl(context, SettingsActivity.UPSTREAM_URL) },
-                            )
-                        }
-                    }
+        }
+        item {
+            SmallTitle(
+                text = "开源项目",
+                insideMargin = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
+            )
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                colors = CardDefaults.defaultColors(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+                    AboutProjectRow(
+                        name = "AieXile/WeChat_LiquidGlass",
+                        note = "本模块的直接基础项目",
+                        onClick = { openUrl(context, SettingsActivity.UPSTREAM_URL) },
+                    )
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutProjectRow(
+                        name = "liuran001/WeChat-LiquidGlass",
+                        note = "原项目 · 作者 liuran001",
+                        onClick = { openUrl(context, SettingsActivity.ORIGINAL_URL) },
+                    )
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutProjectRow(
+                        name = "Kyant0/AndroidLiquidGlass",
+                        note = "液态玻璃视觉效果参考",
+                        onClick = { openUrl(context, SettingsActivity.ANDROID_LIQUID_GLASS_URL) },
+                    )
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutProjectRow(
+                        name = "compose-miuix-ui/miuix",
+                        note = "模块页面 UI 框架",
+                        onClick = { openUrl(context, SettingsActivity.MIUIX_URL) },
+                    )
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutProjectRow(
+                        name = "Jetpack Compose",
+                        note = "模块页面声明式 UI 框架",
+                        onClick = { openUrl(context, "https://developer.android.com/jetpack/compose") },
+                    )
                 }
             }
-            item {
-                SmallTitle(
-                    text = "运行环境",
-                    insideMargin = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
-                )
-            }
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp,
-                    colors = CardDefaults.defaultColors(),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        AboutInfoRow("当前机型", model)
-                        HorizontalDivider(color = cs.dividerLine)
-                        AboutInfoRow("系统版本", "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}")
-                        HorizontalDivider(color = cs.dividerLine)
-                        AboutInfoRow("系统构建", Build.DISPLAY ?: "")
-                        HorizontalDivider(color = cs.dividerLine)
-                        AboutInfoRow("框架版本", framework)
-                    }
+        }
+        item {
+            SmallTitle(
+                text = "运行环境",
+                insideMargin = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
+            )
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                colors = CardDefaults.defaultColors(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    AboutInfoRow("当前机型", model)
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutInfoRow("系统版本", "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}")
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutInfoRow("系统构建", Build.DISPLAY ?: "")
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutInfoRow("框架版本", framework)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AboutProjectRow(
+    name: String,
+    note: String,
+    onClick: () -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MiuixTheme.textStyles.title4,
+                color = cs.primary,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = note,
+                style = MiuixTheme.textStyles.footnote1,
+                color = cs.onSurfaceVariantSummary,
+                lineHeight = 17.sp,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = "↗",
+            style = MiuixTheme.textStyles.body1,
+            color = cs.onSurfaceVariantSummary,
+        )
     }
 }
 
