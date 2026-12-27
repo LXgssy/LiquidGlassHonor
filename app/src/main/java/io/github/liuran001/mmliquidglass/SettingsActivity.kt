@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,7 +29,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,13 +67,13 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.Info
@@ -75,6 +81,10 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
+import com.themekit.honorglass.HonorGlassBottomBar
+import com.themekit.honorglass.HonorGlassBottomBarItem
+import com.themekit.honorglass.HonorGlassEngine
+import com.themekit.honorglass.HonorGlassTheme
 
 private val mainHandler = Handler(Looper.getMainLooper())
 private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -180,6 +190,7 @@ private fun openUrl(context: Context, url: String) {
     }
 }
 
+
 @Composable
 private fun MiuixAppTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
@@ -230,7 +241,7 @@ class SettingsActivity : ComponentActivity() {
         AppContextHolder.app = applicationContext
         ModuleConnection.ensureListening()
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         setContent {
             MiuixAppTheme { MainTabsScreen() }
@@ -246,53 +257,92 @@ class SettingsActivity : ComponentActivity() {
 }
 
 @Composable
+private fun glassCardColors() = CardDefaults.defaultColors(
+    color = if (isSystemInDarkTheme()) {
+        Color(0xFF2C2C2E).copy(alpha = 0.78f)
+    } else {
+        Color.White.copy(alpha = 0.72f)
+    },
+)
+
+@Composable
 private fun MainTabsScreen() {
     val context = LocalContext.current
     val cs = MiuixTheme.colorScheme
+    val titleColor = Color.White
     var tab by rememberSaveable { mutableStateOf(0) }
+    val backdrop = rememberLayerBackdrop()
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = cs.surface,
-        topBar = {
-            TopAppBar(
-                title = if (tab == 0) "荣耀液态玻璃" else "关于",
-                largeTitle = if (tab == 0) "荣耀液态玻璃" else "关于",
-                titleColor = cs.onSurface,
-                largeTitleColor = cs.onSurface,
-                actions = {
-                    if (tab == 1) {
-                        TextButton(
-                            text = if (ReleaseUi.checking) "检查中…" else "检查更新",
-                            enabled = !ReleaseUi.checking,
-                            onClick = { ReleaseCheck.check(context, true) },
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                    }
-                },
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (tab == 0) "荣耀液态玻璃" else "关于",
+                color = titleColor,
+                fontSize = 34.sp,
+                lineHeight = 40.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
             )
-        },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    icon = MiuixIcons.Home,
-                    label = "主页",
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    icon = MiuixIcons.Info,
-                    label = "关于",
+            if (tab == 1) {
+                TextButton(
+                    text = if (ReleaseUi.checking) "检查中…" else "检查更新",
+                    enabled = !ReleaseUi.checking,
+                    onClick = { ReleaseCheck.check(context, true) },
                 )
             }
-        },
-    ) { padding ->
-        if (tab == 0) {
-            MainPage(padding)
-        } else {
-            AboutPage(padding)
+        }
+
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                if (tab == 0) {
+                    MainPage()
+                } else {
+                    AboutPage()
+                }
+            }
+
+            HonorGlassTheme {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 8.dp),
+                ) {
+                    HonorGlassBottomBar(
+                        modifier = Modifier.fillMaxWidth(),
+                        selectedIndex = tab,
+                        onSelected = { tab = it },
+                        backdrop = backdrop,
+                        tabsCount = 2,
+                        glassMode = HonorGlassEngine.MODE_LIQUID,
+                        accentColor = cs.primary,
+                        tabContentColor = cs.onSurface,
+                        surfaceContainer = Color.Transparent,
+                    ) { activate ->
+                        HonorGlassBottomBarItem(
+                            selected = tab == 0,
+                            onClick = { activate(0) },
+                            index = 0,
+                        ) {
+                            HonorBottomTabContent(MiuixIcons.Home, "主页", tab == 0, cs.onSurface)
+                        }
+                        HonorGlassBottomBarItem(
+                            selected = tab == 1,
+                            onClick = { activate(1) },
+                            index = 1,
+                        ) {
+                            HonorBottomTabContent(MiuixIcons.Info, "关于", tab == 1, cs.onSurface)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -335,7 +385,35 @@ private fun MainTabsScreen() {
 }
 
 @Composable
-private fun MainPage(padding: PaddingValues) {
+private fun HonorBottomTabContent(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    color: Color,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = color,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            color = color,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun MainPage() {
     val context = LocalContext.current
     val cs = MiuixTheme.colorScheme
     var failuresText by remember { mutableStateOf(Diagnostics.failures(context)) }
@@ -371,11 +449,25 @@ private fun MainPage(padding: PaddingValues) {
 
     val framework = ModuleConnection.framework
     val scope = ModuleConnection.scope
+    val connected = ModuleConnection.connected
     val status = if (scope.isEmpty()) framework else context.getString(R.string.framework_scope, framework, scope)
     val failureLabel = when {
         failuresText.isNotEmpty() -> "已自动记录异常"
         manualAvailable -> "已保存手动报告"
         else -> "暂无异常记录"
+    }
+    val scopeValue = when {
+        scope.contains("微信") && scope.contains("QQ") -> "微信 + QQ"
+        scope.contains("微信") -> "微信"
+        scope.contains("QQ") -> "QQ"
+        else -> "N/A"
+    }
+    val versionName = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
     }
 
     val startCollect = {
@@ -396,123 +488,148 @@ private fun MainPage(padding: PaddingValues) {
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         contentPadding = PaddingValues(
             start = 12.dp,
             end = 12.dp,
-            top = padding.calculateTopPadding() + 2.dp,
-            bottom = padding.calculateBottomPadding() + 24.dp,
+            top = 4.dp,
+            bottom = 96.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { HeroBanner(status) }
-
-            ReleaseUi.releaseTag?.let { tag ->
+        val connectionFailed = !connected && (framework != "等待框架连接" || reportedConnectionFailure)
+        if (connectionFailed) {
+            item { CirnoBanner("此模块尚未被 Xposed 激活！") }
+            if (framework != "等待框架连接") {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable { openUrl(context, ReleaseCheck.PAGE) },
-                        cornerRadius = 18.dp,
-                        colors = CardDefaults.defaultColors(),
-                    ) {
-                        Text(
-                            text = "发现新版本 $tag   ·   查看发布页",
-                            style = MiuixTheme.textStyles.body1,
-                            color = cs.primary,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                        )
-                    }
+                    CirnoBanner("长时间未连接：请检查 LSPosed 中「荣耀液态玻璃」是否启用，并勾选微信 / QQ 作用域后重启。")
                 }
             }
+        } else if (connected && scope == "尚未勾选应用") {
+            item { CirnoBanner("尚未勾选应用：请在 LSPosed 中为「荣耀液态玻璃」勾选微信和/或 QQ。") }
+        }
 
-            item {
-                SmallTitle(
-                    text = "适配诊断",
-                    insideMargin = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
+        ReleaseUi.releaseTag?.let { tag ->
+            item { UpdateBanner(tag) { openUrl(context, ReleaseCheck.PAGE) } }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                StatusCard(
+                    title = when {
+                        connected -> "已连接"
+                        framework == "等待框架连接" -> "连接中…"
+                        else -> "未连接"
+                    },
+                    subtitle = if (connected) "版本: $framework" else "版本: 未运行",
+                    modifier = Modifier.weight(1f),
+                )
+                QuotaCard(
+                    label = "作用域",
+                    value = scopeValue,
+                    modifier = Modifier.weight(1f),
                 )
             }
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp,
-                    colors = CardDefaults.defaultColors(),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
-                        Text(
-                            text = "适配诊断",
-                            style = MiuixTheme.textStyles.headline2,
-                            color = cs.onSurface,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(text = failureLabel, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "检测到异常时自动记录。仅保存在本机，不含聊天内容，复制后可自行反馈。",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = cs.onSurfaceVariantSummary,
-                            lineHeight = 18.sp,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                colors = glassCardColors(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
+                    StackInfoRow("模块版本", versionName)
+                    Spacer(Modifier.height(20.dp))
+                    StackInfoRow("框架版本", framework)
+                    Spacer(Modifier.height(20.dp))
+                    StackInfoRow("Android 版本", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                }
+            }
+        }
+
+        item {
+            CirnoSectionTitle("适配诊断")
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                colors = glassCardColors(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                    Text(
+                        text = failureLabel,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurface,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "检测到异常时自动记录。仅保存在本机，不含聊天内容，复制后可自行反馈。",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = cs.onSurfaceVariantSummary,
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Button(
+                            onClick = { startCollect() },
+                            enabled = !collecting,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
-                            Button(
-                                onClick = { startCollect() },
-                                enabled = !collecting,
+                            Text(
+                                text = if (collecting) "正在收集…" else "收集信息",
+                                style = MiuixTheme.textStyles.button,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        if (manualAvailable || failuresText.isNotEmpty()) {
+                            TextButton(
+                                text = "查看记录",
+                                onClick = { reportDialog = buildReport(context) },
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColorsPrimary(),
-                            ) {
-                                Text(
-                                    text = if (collecting) "正在收集…" else "收集信息",
-                                    style = MiuixTheme.textStyles.button,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                            if (manualAvailable || failuresText.isNotEmpty()) {
-                                TextButton(
-                                    text = "查看记录",
-                                    onClick = { reportDialog = buildReport(context) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                            )
                         }
                     }
                 }
             }
+        }
 
-            item {
-                SmallTitle(
-                    text = "使用指南",
-                    insideMargin = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
-                )
-            }
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp,
-                    colors = CardDefaults.defaultColors(),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
-                        Text(
-                            text = "在 LSPosed 中启用本模块，勾选微信和/或 QQ，然后重新打开对应应用即可生效。",
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurface,
-                            lineHeight = 20.sp,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "模块不向微信和 QQ 的设置页面注入任何选项，所有液态玻璃效果会按作用域自动适配。",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = cs.onSurfaceVariantSummary,
-                            lineHeight = 18.sp,
-                        )
-                    }
+        item {
+            CirnoSectionTitle("使用指南")
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                colors = glassCardColors(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                    Text(
+                        text = "在 LSPosed 中启用本模块，勾选微信和/或 QQ，然后重新打开对应应用即可生效。",
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurface,
+                        lineHeight = 20.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "模块不向微信和 QQ 的设置页面注入任何选项，所有液态玻璃效果会按作用域自动适配。",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = cs.onSurfaceVariantSummary,
+                        lineHeight = 18.sp,
+                    )
                 }
             }
         }
+    }
 
     val report = reportDialog
     if (report != null) {
@@ -571,11 +688,159 @@ private fun MainPage(padding: PaddingValues) {
     }
 
 @Composable
+private fun CirnoBanner(text: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        colors = glassCardColors(),
+    ) {
+        Text(
+            text = text,
+            color = Color(0xFFD93025),
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun UpdateBanner(tag: String, onClick: () -> Unit) {
+    val cs = MiuixTheme.colorScheme
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        cornerRadius = 22.dp,
+        colors = glassCardColors(),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Text(
+                text = "发现新版本",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = tag,
+                fontSize = 22.sp,
+                lineHeight = 27.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "点击查看 GitHub Release",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = cs.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MiuixTheme.colorScheme
+    Card(
+        modifier = modifier.heightIn(min = 112.dp),
+        cornerRadius = 22.dp,
+        colors = glassCardColors(),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
+            Text(
+                text = title,
+                fontSize = 22.sp,
+                lineHeight = 27.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuotaCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MiuixTheme.colorScheme
+    Card(
+        modifier = modifier.heightIn(min = 112.dp),
+        cornerRadius = 22.dp,
+        colors = glassCardColors(),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = value,
+                fontSize = 24.sp,
+                lineHeight = 29.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StackInfoRow(title: String, value: String) {
+    val cs = MiuixTheme.colorScheme
+    Column {
+        Text(
+            text = title,
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = cs.onSurface,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = value,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            color = cs.onSurfaceVariantSummary,
+        )
+    }
+}
+
+@Composable
+private fun CirnoSectionTitle(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 2.dp),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    )
+}
+
+@Composable
 private fun HeroBanner(status: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 24.dp,
-        colors = CardDefaults.defaultColors(),
+        colors = glassCardColors(),
     ) {
         Column(
             modifier = Modifier
@@ -611,7 +876,7 @@ private fun UsageCard(appName: String, routes: List<Triple<String, String, Strin
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 18.dp,
-        colors = CardDefaults.defaultColors(),
+        colors = glassCardColors(),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
             Text(
@@ -649,7 +914,7 @@ private fun UsageCard(appName: String, routes: List<Triple<String, String, Strin
 }
 
 @Composable
-private fun AboutPage(padding: PaddingValues) {
+private fun AboutPage() {
     val context = LocalContext.current
     val cs = MiuixTheme.colorScheme
     val versionName = remember {
@@ -670,12 +935,12 @@ private fun AboutPage(padding: PaddingValues) {
     val framework = ModuleConnection.framework
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         contentPadding = PaddingValues(
             start = 12.dp,
             end = 12.dp,
-            top = padding.calculateTopPadding() + 2.dp,
-            bottom = padding.calculateBottomPadding() + 24.dp,
+            top = 4.dp,
+            bottom = 96.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -683,7 +948,7 @@ private fun AboutPage(padding: PaddingValues) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 18.dp,
-                colors = CardDefaults.defaultColors(),
+                colors = glassCardColors(),
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
                     Text(
@@ -720,7 +985,7 @@ private fun AboutPage(padding: PaddingValues) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 18.dp,
-                colors = CardDefaults.defaultColors(),
+                colors = glassCardColors(),
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
                     AboutProjectRow(
@@ -765,7 +1030,7 @@ private fun AboutPage(padding: PaddingValues) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 18.dp,
-                colors = CardDefaults.defaultColors(),
+                colors = glassCardColors(),
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
                     AboutInfoRow("当前机型", model)
