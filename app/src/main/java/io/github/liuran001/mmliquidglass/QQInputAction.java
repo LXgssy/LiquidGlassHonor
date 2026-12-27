@@ -35,16 +35,21 @@ final class QQInputAction {
         float baseCy = offset[1] + action.getHeight() * .5f;
         float alignX = targetCx - baseCx;
         float alignY = targetCy - baseCy;
+        int[] rowLoc = new int[2], hostLoc = new int[2];
+        row.getLocationInWindow(rowLoc);
+        host.getLocationInWindow(hostLoc);
+        float targetWinX = rowLoc[0] + targetCx;
+        float targetWinY = rowLoc[1] + targetCy;
         float sx = glass.getScaleX(), sy = glass.getScaleY();
         float tx = glass.getTranslationX(), ty = glass.getTranslationY();
-        float glassCx = host.getX() + glass.getLeft() + glass.getWidth() * .5f;
-        float glassCy = host.getY() + glass.getTop() + glass.getHeight() * .5f;
-        float cx = glassCx + tx + (targetCx - glassCx) * sx;
-        float cy = glassCy + ty + (targetCy - glassCy) * sy;
+        float glassCx = hostLoc[0] + glass.getLeft() + glass.getWidth() * .5f;
+        float glassCy = hostLoc[1] + glass.getTop() + glass.getHeight() * .5f;
+        float cx = glassCx + tx + (targetWinX - glassCx) * sx;
+        float cy = glassCy + ty + (targetWinY - glassCy) * sy;
         action.setScaleX(sx);
         action.setScaleY(sy);
-        action.setTranslationX(alignX + (cx - targetCx));
-        action.setTranslationY(alignY + (cy - targetCy));
+        action.setTranslationX(alignX + (cx - targetWinX));
+        action.setTranslationY(alignY + (cy - targetWinY));
     }
 
     void restore() {
