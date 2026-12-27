@@ -440,19 +440,25 @@ object QQHonorChat {
         private val context: Context = row.context
         private val engine = HonorGlassEngine.get(context)
         private val density = context.resources.displayMetrics.density
+        private val sidePx = (INPUT_SIDE_DP * density).toInt()
+        private val gapPx = (INPUT_GAP_DP * density).toInt()
         private val rowBackground = row.background
         private val editorBackground = editor?.background
+        private val rowClipChildren = row.clipChildren
+        private val rowClipToPadding = row.clipToPadding
+        private var fallback: GradientDrawable? = null
+        private var lastRadius = -1f
         internal val glass: View
+        internal val frame: FrameLayout
         private var host: TouchThroughHost? = null
         private var added = false
 
         init {
-            val h = max(1, row.height - (INPUT_GAP_DP * 2 * density).toInt())
+            val h = max(1, row.height - gapPx * 2)
+            val w = max(1, row.width - sidePx * 2)
             val radius = h * 0.5f
             glass = engine.createLayout(radius) ?: FrameLayout(context)
-            val side = (INPUT_SIDE_DP * density).toInt()
-            val gap = (INPUT_GAP_DP * density).toInt()
-            val fallback = GradientDrawable().apply {
+            fallback = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = radius
                 setColor(Color.argb(214, 255, 255, 255))
@@ -460,26 +466,36 @@ object QQHonorChat {
             }
             glass.background = fallback
             glass.alpha = 1f
-            val lp = inputLayoutParams(row, side, gap)
+            frame = FrameLayout(context).apply {
+                clipChildren = false
+                clipToPadding = false
+                addView(glass, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ))
+            }
             val host0 = TouchThroughHost(context)
             host = host0
             host0.clipChildren = false
             host0.clipToPadding = false
-            host0.addView(glass, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ))
-            host0.translationX = side.toFloat()
-            host0.translationY = gap.toFloat()
-            row.addView(host0, 0, lp)
+            host0.addView(frame, FrameLayout.LayoutParams(w, h))
+            // Keep the host behind the row's native children (text, send and action
+            // buttons) so the glass refracts the page, never the text itself. The host
+            // itself stays 1x1 so it can never take part in the row's measurement; only
+            // the child frame follows the row bounds and grows upward with the editor.
+            row.clipChildren = false
+            row.clipToPadding = false
+            row.addView(host0, 0, FrameLayout.LayoutParams(1, 1))
             added = true
             row.background = ColorDrawable(Color.TRANSPARENT)
             editor?.background = ColorDrawable(Color.TRANSPARENT)
+            refreshGeometry()
             glass.postDelayed({
                 if (!glass.isAttachedToWindow) return@postDelayed
+                val applyRadius = max(1, row.height - gapPx * 2) * 0.5f
                 val ok = try {
                     engine.apply(
-                        glass, HonorGlassEngine.MODE_LIQUID, radius,
+                        glass, HonorGlassEngine.MODE_LIQUID, applyRadius,
                         interactive = true, followMaterial = false, selectedMaterial = false,
                         skipRenderLayer = false, buttonAnimator = false, searchAnimator = true,
                         useDefaultRepo = false, scene = "AUTO",
@@ -487,11 +503,12 @@ object QQHonorChat {
                 } catch (_: Throwable) {
                     false
                 }
+                lastRadius = applyRadius
+                fallback?.cornerRadius = applyRadius
                 if (!ok) glass.background = fallback
                 LiquidGlassModule.log(4, "QQ honor input applied=$ok glass=" + glass.width + "x" + glass.height +
                     " host=" + host0.width + "x" + host0.height +
                     " row=" + row.javaClass.name + " " + row.width + "x" + row.height)
-                relaxClip(host0)
             }, 250)
         }
 
@@ -500,23 +517,39 @@ object QQHonorChat {
         }
 
         fun refreshGeometry() {
-            // A layout pass can change the row height (fold/IME inline states).
+            // A layout pass can change the row height (fold/IME inline states and
+            // multi-line editor growth), so keep the floating glass frame in sync.
             if (!added) return
-            val h = max(1, row.height - (INPUT_GAP_DP * 2 * density).toInt())
+            if (host == null || row.width <= 0 || row.height <= 0) return
+            val w = max(1, row.width - sidePx * 2)
+            val h = max(1, row.height - gapPx * 2)
+            val tx = (sidePx - row.paddingLeft).toFloat()
+            val ty = (gapPx - row.paddingTop).toFloat()
+            if (frame.translationX != tx) frame.translationX = tx
+            if (frame.translationY != ty) frame.translationY = ty
+            val lp = frame.layoutParams
+            if (lp != null && (lp.width != w || lp.height != h)) {
+                lp.width = w
+                lp.height = h
+                frame.layoutParams = lp
+            }
             val radius = h * 0.5f
-            engine.setCornerRadius(glass, radius, true)
+            fallback?.cornerRadius = radius
+            if (kotlin.math.abs(radius - lastRadius) >= 0.5f) {
+                lastRadius = radius
+                engine.setCornerRadius(glass, radius, true)
+                glass.invalidate()
+            }
         }
 
         internal fun followSend(button: QQSendButton?) {
-            val h = host ?: return
-            if (!added || !glass.isAttachedToWindow || !h.isAttachedToWindow) return
-            button?.follow(glass, h)
+            if (!added || !glass.isAttachedToWindow || !frame.isAttachedToWindow) return
+            button?.follow(glass, frame)
         }
 
         internal fun followAction(action: QQInputAction?) {
-            val h = host ?: return
-            if (!added || !glass.isAttachedToWindow || !h.isAttachedToWindow) return
-            action?.sync(glass, h)
+            if (!added || !glass.isAttachedToWindow || !frame.isAttachedToWindow) return
+            action?.sync(glass, frame)
         }
 
         override fun update() {}
@@ -536,6 +569,8 @@ object QQHonorChat {
                 (h.parent as? ViewGroup)?.removeView(h)
                 h.removeAllViews()
             }
+            row.clipChildren = rowClipChildren
+            row.clipToPadding = rowClipToPadding
             host = null
             added = false
         }
@@ -543,17 +578,6 @@ object QQHonorChat {
 
     private class TouchThroughHost(context: Context) : FrameLayout(context) {
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean = false
-    }
-
-    private fun inputLayoutParams(row: ViewGroup, side: Int, gap: Int): ViewGroup.MarginLayoutParams {
-        // ConstraintLayout drops constraints on injected children; use a fixed-size child and translate it into place.
-        val w = max(1, row.width - side * 2)
-        val h = max(1, row.height - gap * 2)
-        return if (row is FrameLayout) {
-            FrameLayout.LayoutParams(w, h)
-        } else {
-            ViewGroup.MarginLayoutParams(w, h)
-        }
     }
 
     private fun relaxClip(view: View) {
