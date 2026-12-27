@@ -252,7 +252,7 @@ class SettingsActivity : ComponentActivity() {
         AppContextHolder.app = applicationContext
         ModuleConnection.ensureListening()
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
         )
         setContent {
             MiuixAppTheme { MainTabsScreen() }
@@ -280,11 +280,12 @@ private fun glassCardColors() = CardDefaults.defaultColors(
 private fun MainTabsScreen() {
     val context = LocalContext.current
     val cs = MiuixTheme.colorScheme
-    val titleColor = Color.White
+    val titleColor = cs.onSurface
+    val pageBackground = if (isSystemInDarkTheme()) Color(0xFF111113) else Color(0xFFF2F3F5)
     var tab by rememberSaveable { mutableStateOf(0) }
     val backdrop = rememberLayerBackdrop()
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(pageBackground).statusBarsPadding()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -560,7 +561,6 @@ private fun MainPage() {
                         "Android 版本",
                         "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                     )
-                    KsuInfoRow(KsuGlyph.Fingerprint, "系统指纹", Build.FINGERPRINT)
                 }
             }
         }
