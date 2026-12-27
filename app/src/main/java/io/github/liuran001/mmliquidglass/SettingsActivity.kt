@@ -1,17 +1,22 @@
 package io.github.liuran001.mmliquidglass
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
 import android.os.Looper
+import android.os.Parcel
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -102,6 +107,128 @@ private val ioExecutor = Executors.newSingleThreadExecutor()
 
 internal object AppContextHolder {
     var app: Context? = null
+}
+
+internal object FairMemory {
+    private const val ACTION_TRIM = "itgsa.intent.action.TRIM"
+    private const val ACTION_KILL = "itgsa.intent.action.KILL"
+    private const val PREFS = "fair_memory_state"
+    private const val TRANSACTION_REPLY = IBinder.FIRST_CALL_TRANSACTION
+
+    @Volatile
+    var currentTab: Int = 0
+    private var receiver: BroadcastReceiver? = null
+    private var thread: HandlerThread? = null
+
+    fun restoreTab(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("tab", 0)
+
+    fun saveTab(context: Context, tab: Int) {
+        currentTab = tab
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt("tab", tab).apply()
+    }
+
+    fun start(context: Context) {
+        if (receiver != null) return
+        val app = context.applicationContext
+        val ht = HandlerThread("itgsa-fair-memory").apply { start() }
+        thread = ht
+        val handler = Handler(ht.looper)
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                handle(app, intent)
+            }
+        }
+        receiver = r
+        val filter = IntentFilter().apply {
+            addAction(ACTION_TRIM)
+            addAction(ACTION_KILL)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.registerReceiver(r, filter, null, handler, Context.RECEIVER_EXPORTED)
+            } else {
+                app.registerReceiver(r, filter, null, handler)
+            }
+        } catch (_: Throwable) {
+            receiver = null
+            ht.quitSafely()
+            thread = null
+        }
+    }
+
+    fun stop(context: Context) {
+        val r = receiver ?: return
+        receiver = null
+        try {
+            context.applicationContext.unregisterReceiver(r)
+        } catch (_: Throwable) {
+        }
+        thread?.quitSafely()
+        thread = null
+    }
+
+    fun trimForSystem() {
+        try {
+            System.gc()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun handle(app: Context, intent: Intent) {
+        val data = intent.extras ?: return
+        val common = data.getBundle("common") ?: return
+        val notifyType = common.getInt("notifyType")
+        val notifyId = common.getInt("notifyId")
+        val callback = common.getBinder("callback")
+        var result = 0
+        val replyExtra = Bundle()
+        when (intent.action) {
+            ACTION_TRIM -> {
+                trimForSystem()
+                replyExtra.putString("reply", "trimmed")
+            }
+            ACTION_KILL -> {
+                try {
+                    app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt("tab", currentTab)
+                        .putLong("savedAt", System.currentTimeMillis())
+                        .commit()
+                    replyExtra.putString("reply", "state saved")
+                } catch (_: Throwable) {
+                    result = 1
+                }
+            }
+            else -> return
+        }
+        reply(callback, notifyType, notifyId, result, replyExtra)
+    }
+
+    private fun reply(
+        callback: IBinder?,
+        notifyType: Int,
+        notifyId: Int,
+        result: Int,
+        extra: Bundle,
+    ) {
+        if (callback == null) return
+        val parcelData = Parcel.obtain()
+        val parcelReply = Parcel.obtain()
+        try {
+            parcelData.writeInt(notifyType)
+            parcelData.writeInt(notifyId)
+            parcelData.writeInt(result)
+            parcelData.writeBundle(extra)
+            callback.transact(TRANSACTION_REPLY, parcelData, parcelReply, IBinder.FLAG_ONEWAY)
+            parcelReply.readException()
+        } catch (_: Throwable) {
+        } finally {
+            parcelReply.recycle()
+            parcelData.recycle()
+        }
+    }
 }
 
 internal object ModuleConnection {
@@ -251,8 +378,10 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(state)
         AppContextHolder.app = applicationContext
         ModuleConnection.ensureListening()
+        FairMemory.start(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
         )
         setContent {
             MiuixAppTheme { MainTabsScreen() }
@@ -264,6 +393,18 @@ class SettingsActivity : ComponentActivity() {
         AppContextHolder.app = applicationContext
         ModuleConnection.refresh()
         ReleaseCheck.check(this, false)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            FairMemory.trimForSystem()
+        }
+    }
+
+    override fun onDestroy() {
+        FairMemory.stop(this)
+        super.onDestroy()
     }
 }
 
@@ -282,7 +423,8 @@ private fun MainTabsScreen() {
     val cs = MiuixTheme.colorScheme
     val titleColor = cs.onSurface
     val pageBackground = if (isSystemInDarkTheme()) Color(0xFF111113) else Color(0xFFF2F3F5)
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(FairMemory.restoreTab(context).coerceIn(0, 1)) }
+    LaunchedEffect(tab) { FairMemory.saveTab(context, tab) }
     val backdrop = rememberLayerBackdrop()
 
     Column(Modifier.fillMaxSize().background(pageBackground).statusBarsPadding()) {
