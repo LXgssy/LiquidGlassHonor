@@ -83,12 +83,15 @@ final class QQSendButton extends ViewOutlineProvider implements View.OnLayoutCha
     private void applyFollow() {
         View g = followGlass, h = followHost;
         if (g == null || h == null || g.getWidth() <= 0 || g.getHeight() <= 0 || button.getWidth() == 0) return;
+        int[] rowLoc = new int[2], hostLoc = new int[2];
+        row.getLocationInWindow(rowLoc);
+        h.getLocationInWindow(hostLoc);
         float sx = g.getScaleX(), sy = g.getScaleY();
         float tx = g.getTranslationX(), ty = g.getTranslationY();
-        float cx0 = button.getLeft() + applied + button.getWidth() * .5f;
-        float cy0 = button.getTop() + appliedY + button.getHeight() * .5f;
-        float gx0 = h.getX() + g.getLeft() + g.getWidth() * .5f;
-        float gy0 = h.getY() + g.getTop() + g.getHeight() * .5f;
+        float cx0 = rowLoc[0] + button.getLeft() + applied + button.getWidth() * .5f;
+        float cy0 = rowLoc[1] + button.getTop() + appliedY + button.getHeight() * .5f;
+        float gx0 = hostLoc[0] + g.getLeft() + g.getWidth() * .5f;
+        float gy0 = hostLoc[1] + g.getTop() + g.getHeight() * .5f;
         float cx = gx0 + tx + (cx0 - gx0) * sx;
         float cy = gy0 + ty + (cy0 - gy0) * sy;
         button.setScaleX(sx);
