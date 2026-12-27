@@ -1485,36 +1485,38 @@ private fun AboutAuthorRow(
             color = cs.onSurfaceVariantSummary,
         )
         Spacer(Modifier.weight(1f))
-        Image(
-            painter = painterResource(R.drawable.ic_author_avatar),
-            contentDescription = "酷安头像",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(50))
-                .border(1.dp, cs.dividerLine, RoundedCornerShape(50)),
-        )
-        Spacer(Modifier.width(9.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = name,
-                    style = MiuixTheme.textStyles.body1,
-                    color = cs.primary,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(Modifier.width(3.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(R.drawable.ic_author_avatar),
+                contentDescription = "${name} 的头像",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(50))
+                    .border(1.dp, cs.dividerLine, RoundedCornerShape(50)),
+            )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text = name,
+                style = MiuixTheme.textStyles.body1,
+                color = cs.primary,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(cs.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = "↗",
                     style = MiuixTheme.textStyles.body1,
                     color = cs.primary,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-            Text(
-                text = "酷安主页",
-                style = MiuixTheme.textStyles.footnote1,
-                color = cs.onSurfaceVariantSummary,
-            )
         }
     }
 }
