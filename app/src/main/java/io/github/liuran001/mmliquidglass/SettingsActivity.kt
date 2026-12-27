@@ -23,7 +23,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -73,8 +75,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -1345,7 +1349,10 @@ private fun AboutPage() {
                         color = cs.onSurfaceVariantSummary,
                     )
                     HorizontalDivider(modifier = Modifier.padding(top = 14.dp, bottom = 2.dp), color = cs.dividerLine)
-                    AboutInfoRow("作者", "LXgssy")
+                    AboutAuthorRow(
+                        name = "LXgssy",
+                        onClick = { openUrl(context, SettingsActivity.URL) },
+                    )
                     HorizontalDivider(color = cs.dividerLine)
                     AboutInfoRow(
                         name = "项目地址",
@@ -1459,6 +1466,56 @@ private fun AboutProjectRow(
             style = MiuixTheme.textStyles.body1,
             color = cs.onSurfaceVariantSummary,
         )
+    }
+}
+
+@Composable
+private fun AboutAuthorRow(
+    name: String,
+    onClick: () -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "作者",
+            style = MiuixTheme.textStyles.body2,
+            color = cs.onSurfaceVariantSummary,
+        )
+        Spacer(Modifier.weight(1f))
+        Image(
+            painter = painterResource(R.drawable.ic_author_avatar),
+            contentDescription = "酷安头像",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(50))
+                .border(1.dp, cs.dividerLine, RoundedCornerShape(50)),
+        )
+        Spacer(Modifier.width(9.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = name,
+                    style = MiuixTheme.textStyles.body1,
+                    color = cs.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    text = "↗",
+                    style = MiuixTheme.textStyles.body1,
+                    color = cs.primary,
+                )
+            }
+            Text(
+                text = "酷安主页",
+                style = MiuixTheme.textStyles.footnote1,
+                color = cs.onSurfaceVariantSummary,
+            )
+        }
     }
 }
 
