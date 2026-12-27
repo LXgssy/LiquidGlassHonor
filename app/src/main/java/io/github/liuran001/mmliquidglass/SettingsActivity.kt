@@ -26,10 +26,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -310,13 +312,11 @@ private fun MainTabsScreen() {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 18.dp)
                         .padding(bottom = 8.dp),
                 ) {
                     HonorGlassBottomBar(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.width(200.dp),
                         selectedIndex = tab,
                         onSelected = { tab = it },
                         backdrop = backdrop,
@@ -515,7 +515,7 @@ private fun MainPage() {
 
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(176.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 StatusCard(
@@ -525,27 +525,36 @@ private fun MainPage() {
                         else -> "未连接"
                     },
                     subtitle = if (connected) "版本: $framework" else "版本: 未运行",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
-                QuotaCard(
-                    label = "作用域",
-                    value = scopeValue,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    QuotaCard(
+                        label = "作用域",
+                        value = scopeValue,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                    QuotaCard(
+                        label = "模块版本",
+                        value = versionName,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        compact = true,
+                    )
+                }
             }
         }
 
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 22.dp,
+                cornerRadius = 26.dp,
                 colors = glassCardColors(),
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
-                    StackInfoRow("模块版本", versionName)
-                    Spacer(Modifier.height(20.dp))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
                     StackInfoRow("框架版本", framework)
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(18.dp))
                     StackInfoRow("Android 版本", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                 }
             }
@@ -557,47 +566,42 @@ private fun MainPage() {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 22.dp,
+                cornerRadius = 26.dp,
                 colors = glassCardColors(),
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
                     Text(
                         text = failureLabel,
-                        style = MiuixTheme.textStyles.body2,
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Bold,
                         color = cs.onSurface,
-                        fontWeight = FontWeight.Medium,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "检测到异常时自动记录。仅保存在本机，不含聊天内容，复制后可自行反馈。",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = cs.onSurfaceVariantSummary,
+                        text = "检测到异常时自动记录，仅保存在本机，不含聊天内容。",
+                        fontSize = 13.sp,
                         lineHeight = 18.sp,
+                        color = cs.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(end = 8.dp),
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(
-                            onClick = { startCollect() },
-                            enabled = !collecting,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                        ) {
-                            Text(
-                                text = if (collecting) "正在收集…" else "收集信息",
-                                style = MiuixTheme.textStyles.button,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
                         if (manualAvailable || failuresText.isNotEmpty()) {
                             TextButton(
                                 text = "查看记录",
                                 onClick = { reportDialog = buildReport(context) },
-                                modifier = Modifier.weight(1f),
                             )
                         }
+                        TextButton(
+                            text = if (collecting) "正在收集…" else "收集信息",
+                            enabled = !collecting,
+                            onClick = { startCollect() },
+                        )
                     }
                 }
             }
@@ -609,22 +613,22 @@ private fun MainPage() {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 22.dp,
+                cornerRadius = 26.dp,
                 colors = glassCardColors(),
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
                     Text(
                         text = "在 LSPosed 中启用本模块，勾选微信和/或 QQ，然后重新打开对应应用即可生效。",
-                        style = MiuixTheme.textStyles.body2,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
                         color = cs.onSurface,
-                        lineHeight = 20.sp,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "模块不向微信和 QQ 的设置页面注入任何选项，所有液态玻璃效果会按作用域自动适配。",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = cs.onSurfaceVariantSummary,
+                        fontSize = 13.sp,
                         lineHeight = 18.sp,
+                        color = cs.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -747,23 +751,23 @@ private fun StatusCard(
 ) {
     val cs = MiuixTheme.colorScheme
     Card(
-        modifier = modifier.heightIn(min = 112.dp),
-        cornerRadius = 22.dp,
+        modifier = modifier,
+        cornerRadius = 26.dp,
         colors = glassCardColors(),
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
             Text(
                 text = title,
-                fontSize = 22.sp,
-                lineHeight = 27.sp,
+                fontSize = 23.sp,
+                lineHeight = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = cs.onSurface,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 fontSize = 13.sp,
-                lineHeight = 17.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = cs.onSurface,
             )
@@ -776,14 +780,15 @@ private fun QuotaCard(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val cs = MiuixTheme.colorScheme
     Card(
-        modifier = modifier.heightIn(min = 112.dp),
-        cornerRadius = 22.dp,
+        modifier = modifier,
+        cornerRadius = 26.dp,
         colors = glassCardColors(),
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
             Text(
                 text = label,
                 fontSize = 13.sp,
@@ -794,10 +799,11 @@ private fun QuotaCard(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = value,
-                fontSize = 24.sp,
-                lineHeight = 29.sp,
+                fontSize = if (compact) 18.sp else 24.sp,
+                lineHeight = if (compact) 22.sp else 29.sp,
                 fontWeight = FontWeight.Bold,
                 color = cs.onSurface,
+                maxLines = 1,
             )
         }
     }
