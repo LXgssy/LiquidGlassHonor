@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">荣耀液态玻璃</string>
+    <string name="module_description">为微信和 QQ 添加荣耀风格液态玻璃首页底栏、聊天顶栏和输入栏。</string>
+    <string name="framework_scope">%1$s   ·   %2$s</string>
+</resources>
+
