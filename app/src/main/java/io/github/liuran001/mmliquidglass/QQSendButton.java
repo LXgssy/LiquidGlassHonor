@@ -73,8 +73,7 @@ final class QQSendButton extends ViewOutlineProvider implements View.OnLayoutCha
         int d = Math.min(button.getWidth(), button.getHeight());
         applied = center - button.getLeft() - (button.getWidth() - d) / 2 - d * .5f;
         appliedY = row.getHeight() * .5f - button.getTop()
-                - (button.getHeight() - d) * .5f - d * .5f
-                + row.getResources().getDisplayMetrics().density * 2f;
+                - (button.getHeight() - d) * .5f - d * .5f;
         button.setTranslationX(applied);
         button.setTranslationY(appliedY);
         applyFollow();
