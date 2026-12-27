@@ -363,6 +363,7 @@ class SettingsActivity : ComponentActivity() {
         const val ANDROID_LIQUID_GLASS_URL = "https://github.com/Kyant0/AndroidLiquidGlass"
         const val MIUIX_URL = "https://github.com/compose-miuix-ui/miuix"
         const val URL = "https://github.com/$REPOSITORY"
+        const val AUTHOR_COOLAPK_URL = "https://www.coolapk.com/u/32675019"
 
         @JvmStatic
         fun updateRelease(error: String?, manual: Boolean) {
@@ -1351,7 +1352,7 @@ private fun AboutPage() {
                     HorizontalDivider(modifier = Modifier.padding(top = 14.dp, bottom = 2.dp), color = cs.dividerLine)
                     AboutAuthorRow(
                         name = "LXgssy",
-                        onClick = { openUrl(context, SettingsActivity.URL) },
+                        onClick = { openUrl(context, SettingsActivity.AUTHOR_COOLAPK_URL) },
                     )
                     HorizontalDivider(color = cs.dividerLine)
                     AboutInfoRow(
