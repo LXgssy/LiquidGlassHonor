@@ -1,6 +1,8 @@
 # LiquidGlassHonor（荣耀液态玻璃）
 
-LiquidGlassHonor 是一个 Android LSPosed 模块，为微信和 QQ 提供荣耀风格的液态玻璃首页底栏、聊天顶栏和输入栏。
+LiquidGlassHonor 是一个 Android LSPosed 模块，为微信、QQ 和南职云校园提供荣耀风格的液态玻璃界面。
+
+- 包名：`io.github.lxgssy.liquidglasshonor`
 
 - 作者：LXgssy
 - 基于开源项目：[AieXile/WeChat_LiquidGlass](https://github.com/AieXile/WeChat_LiquidGlass)
@@ -12,6 +14,7 @@ LiquidGlassHonor 是一个 Android LSPosed 模块，为微信和 QQ 提供荣耀
 - 微信聊天页悬浮输入栏
 - QQ 首页荣耀液态玻璃底栏
 - QQ 聊天页顶栏、输入框和快捷工具栏液态玻璃
+- 南职云校园（`com.zhnz`）首页液态玻璃底栏与沉浸式导航栏
 - 深色模式图标文字反白与底部导航栏沉浸
 - 模块管理页面使用 Miuix 重构，包含主页与关于页
 
@@ -19,7 +22,7 @@ LiquidGlassHonor 是一个 Android LSPosed 模块，为微信和 QQ 提供荣耀
 
 1. 安装 APK，并确认设备已安装支持 libxposed API 102 的 LSPosed 框架。
 2. 在 LSPosed 中启用「荣耀液态玻璃」模块。
-3. 在作用域中勾选微信 `com.tencent.mm` 和/或 QQ `com.tencent.mobileqq`。
+3. 在作用域中勾选微信 `com.tencent.mm`、QQ `com.tencent.mobileqq` 和/或南职云校园 `com.zhnz`。
 4. 重新打开对应应用即可生效。
 
 本模块不会向微信或 QQ 的设置页面注入任何入口，也没有额外的应用内开关；所有液态玻璃效果按 LSPosed 作用域自动适配。

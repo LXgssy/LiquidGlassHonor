@@ -64,7 +64,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
 /** Lifecycle/saved-state owner for a ComposeView hosted inside WeChat's plain Activity window. */
-private class HonorComposeOwner : LifecycleOwner, SavedStateRegistryOwner {
+internal class HonorComposeOwner : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this).apply {
         performAttach()
@@ -79,7 +79,7 @@ private class HonorComposeOwner : LifecycleOwner, SavedStateRegistryOwner {
     override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
 }
 
-private fun attachComposeOwners(view: View, owner: HonorComposeOwner) {
+internal fun attachComposeOwners(view: View, owner: HonorComposeOwner) {
     runCatching {
         Class.forName("androidx.lifecycle.ViewTreeLifecycleOwner")
             .getMethod("set", View::class.java, LifecycleOwner::class.java)
@@ -129,7 +129,7 @@ private class ModuleResourcesContext(
  * Running inside a host process whose resource table shares package id 0x7f resolves those ids
  * against the host APK and crashes; give the ComposeView a context backed by our module APK.
  */
-private fun moduleResourcesContext(base: Context): Context {
+internal fun moduleResourcesContext(base: Context): Context {
     val apk = LiquidGlassModule.moduleApkPath()
     if (!apk.isNullOrEmpty()) {
         runCatching {
@@ -142,7 +142,7 @@ private fun moduleResourcesContext(base: Context): Context {
         }
     }
     return runCatching {
-        base.createPackageContext("io.github.aiexile.liquidglass", Context.CONTEXT_IGNORE_SECURITY)
+        base.createPackageContext(BuildConfig.APPLICATION_ID, Context.CONTEXT_IGNORE_SECURITY)
     }.getOrDefault(base)
 }
 

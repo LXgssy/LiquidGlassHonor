@@ -139,19 +139,23 @@ public class LiquidGlassModule extends XposedModule {
             Object arg = chain.getArg(0);
             if (arg instanceof Activity) {
                 Activity activity = (Activity) arg;
-                String name = arg.getClass().getName();
-                GlassConfig.load(activity);
-                HostDiagnostics.record(activity.getWindow().getDecorView(), DiagnosticEvent.RESUME);
-                if (hostApp == HostApp.QQ && (hostApp.launcherActivity.equals(name)
-                        || "com.tencent.mobileqq.activity.ChatActivity".equals(name))) {
-                    QQHonorChat.watch(activity.getWindow().getDecorView());
-                }
-                if (hostApp.launcherActivity.equals(name)) {
-                    sResumeHits++;
-                    if (sResumeHits <= 3 || sResumeHits % 20 == 0) {
-                        log(4, "home activity onResume #" + sResumeHits);
+                if (hostApp == HostApp.NANZHI) {
+                    NanzhiHonorBar.install(activity);
+                } else {
+                    String name = arg.getClass().getName();
+                    GlassConfig.load(activity);
+                    HostDiagnostics.record(activity.getWindow().getDecorView(), DiagnosticEvent.RESUME);
+                    if (hostApp == HostApp.QQ && (hostApp.launcherActivity.equals(name)
+                            || "com.tencent.mobileqq.activity.ChatActivity".equals(name))) {
+                        QQHonorChat.watch(activity.getWindow().getDecorView());
                     }
-                    LiquidGlassInstaller.scheduleInstall(activity);
+                    if (hostApp.launcherActivity.equals(name)) {
+                        sResumeHits++;
+                        if (sResumeHits <= 3 || sResumeHits % 20 == 0) {
+                            log(4, "home activity onResume #" + sResumeHits);
+                        }
+                        LiquidGlassInstaller.scheduleInstall(activity);
+                    }
                 }
             }
         } catch (Throwable th) {
@@ -192,6 +196,10 @@ public class LiquidGlassModule extends XposedModule {
             return;
         }
         sApp = hostAppForPackage;
+        if (hostAppForPackage == HostApp.NANZHI) {
+            log(4, "target package loaded: com.zhnz native tab bar hook");
+            return;
+        }
         log(4, "target package loaded: " + String.valueOf(hostAppForPackage) + " classLoader=" + String.valueOf(packageLoadedParam.getDefaultClassLoader()));
         TabBarBridge.install(hostAppForPackage, packageLoadedParam.getDefaultClassLoader());
         // WeChat is intentionally limited to the Honor glass bottom bar; no composer/menu/header hooks.

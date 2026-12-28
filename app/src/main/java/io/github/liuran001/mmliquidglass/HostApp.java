@@ -5,6 +5,7 @@ final class HostApp {
     private static final HostApp[] ALL;
     static final HostApp QQ;
     static final HostApp WECHAT;
+    static final HostApp NANZHI;
     final String currentIndexMethod;
     final String[] hiddenSiblings;
     final String[] iconClassSuffixes;
@@ -20,7 +21,9 @@ final class HostApp {
         WECHAT = hostApp;
         HostApp hostApp2 = new HostApp("com.tencent.mobileqq", "com.tencent.mobileqq.activity.SplashActivity", new String[]{"com.tencent.mobileqq.widget.QQTabWidget", "com.tencent.mobileqq.widget.QQTabLayout"}, new String[]{"setCurrentTab"}, "getCurrentTab", new String[]{"com.tencent.qui.quiblurview.QQBlurViewWrapper"}, new String[]{"TabDragAnimationView"}, true, "com.tencent.mobileqq.");
         QQ = hostApp2;
-        ALL = new HostApp[]{hostApp, hostApp2};
+        HostApp hostApp3 = new HostApp("com.zhnz", "io.dcloud.PandoraEntryActivity", new String[0], new String[0], "", new String[0], new String[0], false, "io.dcloud.");
+        NANZHI = hostApp3;
+        ALL = new HostApp[]{hostApp, hostApp2, hostApp3};
     }
 
     private HostApp(String str, String str2, String[] strArr, String[] strArr2, String str3, String[] strArr3, String[] strArr4, boolean z, String str4) {
