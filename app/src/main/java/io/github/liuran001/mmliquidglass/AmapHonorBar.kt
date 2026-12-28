@@ -482,13 +482,13 @@ internal class AmapBarController(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Box(Modifier.size(25.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(27.dp), contentAlignment = Alignment.Center) {
                 val bmp = tab.normal ?: tab.selected
                 if (bmp != null) {
                     Image(
                         bitmap = bmp,
                         contentDescription = tab.label,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(26.dp),
                         contentScale = ContentScale.Fit,
                         colorFilter = ColorFilter.tint(tint),
                     )
@@ -497,8 +497,8 @@ internal class AmapBarController(
             Text(
                 text = tab.label,
                 color = tint,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
             )
