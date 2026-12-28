@@ -392,7 +392,7 @@ class SettingsActivity : ComponentActivity() {
             }
             val detail = when {
                 error != null -> error
-                tag == null -> "当前版本与 GitHub 正式版一致或更新。"
+                tag == null -> "当前版本与夸克网盘最新安装包一致或更新。"
                 else -> "前往夸克网盘下载最新安装包。"
             }
             ReleaseUi.prompt = PromptDialog(title, detail, openDownload = error == null && tag != null)

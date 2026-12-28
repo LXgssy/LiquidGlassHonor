@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.lxgssy.liquidglasshonor"
         minSdk = 33
         targetSdk = 34
-        versionCode = providers.gradleProperty("releaseCode").map { it.toInt() }.orElse(9).get()
-        versionName = providers.gradleProperty("releaseVersion").orElse("1.0.8").get()
+        versionCode = providers.gradleProperty("releaseCode").map { it.toInt() }.orElse(10).get()
+        versionName = providers.gradleProperty("releaseVersion").orElse("1.0.9").get()
     }
 
     buildFeatures {

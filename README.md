@@ -43,9 +43,10 @@ gradlew.bat :app:assembleRelease
 
 ## 更新检查
 
-模块主页和关于页会通过 GitHub Releases 检查本仓库的新版本：
+模块主页和关于页会优先读取夸克网盘分享中的最新安装包；读取失败时回退到 GitHub Releases 检查本仓库的新版本。
 
-https://github.com/LXgssy/LiquidGlassHonor/releases
+- 夸克网盘：https://pan.quark.cn/s/ab6cdfae4f7c
+- GitHub Releases：https://github.com/LXgssy/LiquidGlassHonor/releases
 
 ## 开源与许可
 
