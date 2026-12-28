@@ -67,15 +67,9 @@ final class ReleaseCheck {
             SettingsActivity.updateRelease(null, false);
             return;
         }
-        long now = System.currentTimeMillis();
-        long age = now - cache(app).getLong("attempt", 0);
-        if (!manual && age >= 0 && age < 6 * 60 * 60 * 1000L) {
-            SettingsActivity.updateRelease(null, false);
-            return;
-        }
+        // Every foreground launch checks for updates; only concurrent checks are deduplicated.
         checking = true;
         manualPending = manual;
-        cache(app).edit().putLong("attempt", now).apply();
         SettingsActivity.updateRelease(null, false);
         WORKER.execute(() -> {
             String error = null;
