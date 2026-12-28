@@ -141,6 +141,8 @@ public class LiquidGlassModule extends XposedModule {
                 Activity activity = (Activity) arg;
                 if (hostApp == HostApp.NANZHI) {
                     NanzhiHonorBar.install(activity);
+                } else if (hostApp == HostApp.AMAP) {
+                    AmapHonorBar.install(activity);
                 } else {
                     String name = arg.getClass().getName();
                     GlassConfig.load(activity);
@@ -196,8 +198,8 @@ public class LiquidGlassModule extends XposedModule {
             return;
         }
         sApp = hostAppForPackage;
-        if (hostAppForPackage == HostApp.NANZHI) {
-            log(4, "target package loaded: com.zhnz native tab bar hook");
+        if (hostAppForPackage == HostApp.NANZHI || hostAppForPackage == HostApp.AMAP) {
+            log(4, "target package loaded: " + hostAppForPackage.pkg + " native tab bar hook");
             return;
         }
         log(4, "target package loaded: " + String.valueOf(hostAppForPackage) + " classLoader=" + String.valueOf(packageLoadedParam.getDefaultClassLoader()));

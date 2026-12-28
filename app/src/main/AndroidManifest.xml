@@ -5,6 +5,7 @@
         <package android:name="com.tencent.mm" />
         <package android:name="com.tencent.mobileqq" />
         <package android:name="com.zhnz" />
+        <package android:name="com.autonavi.minimap" />
     </queries>
     <application
         android:description="@string/module_description"
