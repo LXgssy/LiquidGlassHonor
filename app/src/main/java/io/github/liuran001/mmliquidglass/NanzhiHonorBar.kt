@@ -302,6 +302,9 @@ internal class NanzhiBarController(
         if (windowDecor != null) attachComposeOwners(windowDecor, owner)
         val self = this
         val compose = ComposeView(moduleResourcesContext(parent.context)).apply {
+            // This overlay mirrors a native bar; keep it out of the accessibility tree so
+            // Compose never resolves its library string ids through the host resource table.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             attachComposeOwners(this, owner)
             clipChildren = false
@@ -569,9 +572,14 @@ internal class NanzhiBarController(
                 lastAccent = s.accent
                 accent = Color(s.accent)
             }
-            if (s.dark != lastDark) {
-                lastDark = s.dark
-                dark = s.dark
+            val systemDark = (parent.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val targetDark = io.github.offlineglass.config.ModuleBarSettings.resolveDark(
+                parent.context, NANZHI_PACKAGE, s.dark, systemDark)
+            if (targetDark != lastDark) {
+                lastDark = targetDark
+                dark = targetDark
             }
         }
 

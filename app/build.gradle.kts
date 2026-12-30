@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.lxgssy.liquidglasshonor"
         minSdk = 33
         targetSdk = 34
-        versionCode = providers.gradleProperty("releaseCode").map { it.toInt() }.orElse(13).get()
-        versionName = providers.gradleProperty("releaseVersion").orElse("1.0.12").get()
+        versionCode = providers.gradleProperty("releaseCode").map { it.toInt() }.orElse(28).get()
+        versionName = providers.gradleProperty("releaseVersion").orElse("1.0.27").get()
     }
 
     buildFeatures {
@@ -45,6 +45,8 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.5.0-alpha24")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")
+    implementation("androidx.graphics:graphics-shapes:1.1.0")
+    implementation("androidx.compose.animation:animation")
     implementation(project(":honor-glass-local"))
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.3")
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.3")

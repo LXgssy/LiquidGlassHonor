@@ -53,6 +53,24 @@ class HonorGlassEngine(private val context: Context) {
             instance ?: synchronized(this) {
                 instance ?: HonorGlassEngine(context.applicationContext ?: context).also { instance = it }
             }
+
+        /**
+         * The module APK path captured at process start becomes stale when the module is updated
+         * in place while a target app process stays alive. Fall back to the installed package's
+         * current sourceDir so the embedded transparency SDK can still be read.
+         */
+        fun resolveModuleApkPath(context: Context): String? {
+            val configured = moduleApkPath
+            if (!configured.isNullOrBlank() && File(configured).exists()) return configured
+            val current = runCatching {
+                context.packageManager.getApplicationInfo("io.github.lxgssy.liquidglasshonor", 0).sourceDir
+            }.getOrNull()
+            if (!current.isNullOrBlank() && File(current).exists()) {
+                moduleApkPath = current
+                return current
+            }
+            return null
+        }
     }
 
     private var loader: DexClassLoader? = null
@@ -82,6 +100,7 @@ class HonorGlassEngine(private val context: Context) {
         val searchAnimator: Boolean = false,
         val useDefaultRepo: Boolean = false,
         val scene: String = "AUTO",
+        val colorMode: Int = -1,
     )
 
     var lastError: String = ""
@@ -125,8 +144,19 @@ class HonorGlassEngine(private val context: Context) {
     }
 
     private fun extractAsset(assetName: String, outName: String): File {
-        val bytes = readAssetBytes(assetName)
         val out = File(context.codeCacheDir, outName)
+        val bytes = runCatching { readAssetBytes(assetName) }.getOrNull()
+        if (bytes == null) {
+            // After an in-place module update the old APK path can disappear while this target
+            // process is still alive. Reuse the already extracted payload from codeCache rather
+            // than falling back to the solid Compose material.
+            if (out.exists() && out.length() > 1024L) {
+                Log.w(TAG, "reuse cached $outName after asset read failed")
+                if (out.canWrite()) out.setReadOnly()
+                return out
+            }
+            throw java.io.IOException("Unable to read $assetName (${lastError.ifEmpty { "module APK unavailable" }})")
+        }
         val upToDate = out.exists() && out.length() == bytes.size.toLong() &&
             runCatching { out.readBytes().contentEquals(bytes) }.getOrDefault(false)
         if (!upToDate) {
@@ -142,7 +172,7 @@ class HonorGlassEngine(private val context: Context) {
     }
 
     private fun readAssetBytes(name: String): ByteArray {
-        val apk = moduleApkPath ?: findModuleApkPath()
+        val apk = resolveModuleApkPath(context) ?: findModuleApkPath()?.takeIf { File(it).exists() }
         if (apk != null) {
             try {
                 ZipFile(apk).use { zip ->
@@ -236,6 +266,7 @@ class HonorGlassEngine(private val context: Context) {
         searchAnimator: Boolean = false,
         useDefaultRepo: Boolean = false,
         scene: String = "AUTO",
+        colorMode: Int = -1,
     ): Boolean {
         val lc = layoutClass ?: return false.also { lastError = "SDK 未加载: $lastError" }
         val ec = effectClass ?: return false
@@ -246,7 +277,7 @@ class HonorGlassEngine(private val context: Context) {
             cached.followMaterial == followMaterial && cached.selectedMaterial == selectedMaterial &&
             cached.skipRenderLayer == skipRenderLayer && cached.buttonAnimator == buttonAnimator &&
             cached.searchAnimator == searchAnimator && cached.useDefaultRepo == useDefaultRepo &&
-            cached.scene == scene
+            cached.scene == scene && cached.colorMode == colorMode
         ) {
             // Animated panels (menus) resize their native glass every frame. Rebuilding the
             // whole HnGlassEffect each frame causes flicker; only refresh the native radius.
@@ -273,7 +304,7 @@ class HonorGlassEngine(private val context: Context) {
                 }
                 appliedStates[view] = AppliedState(
                     mode, cornerRadiusPx, interactive, followMaterial, selectedMaterial,
-                    skipRenderLayer, buttonAnimator, searchAnimator, useDefaultRepo, scene,
+                    skipRenderLayer, buttonAnimator, searchAnimator, useDefaultRepo, scene, colorMode,
                 )
                 lastError = ""
                 return true
@@ -312,6 +343,7 @@ class HonorGlassEngine(private val context: Context) {
             }
             lc.getMethod("setVisualEffect", vec).invoke(view, effect)
             appliedEffects[view] = effect
+            applyNativeColorMode(view, effect, colorMode)
             attachColorModeListener(view)
             if (followMaterial) {
                 restrictEffects(vec, effect, listOf("FLOATING", "LIQUID", "HIGH_LIGHT", "OUTER_SHADOW"))
@@ -329,7 +361,7 @@ class HonorGlassEngine(private val context: Context) {
             }
             appliedStates[view] = AppliedState(
                 mode, cornerRadiusPx, interactive, followMaterial, selectedMaterial,
-                skipRenderLayer, buttonAnimator, searchAnimator, useDefaultRepo, scene,
+                skipRenderLayer, buttonAnimator, searchAnimator, useDefaultRepo, scene, colorMode,
             )
             lastError = ""
             Log.i(TAG, "Applied Honor glass: $matName interactive=$interactive follow=$followMaterial selected=$selectedMaterial defaultRepo=$useDefaultRepo scene=$sceneName")
@@ -339,6 +371,82 @@ class HonorGlassEngine(private val context: Context) {
             lastError = "${c.javaClass.simpleName}: ${c.message}"
             Log.e(TAG, "apply glass failed", t)
             return false
+        }
+    }
+
+    /**
+     * Uses the SDK's own color-mode switch instead of painting a scrim over the glass,
+     * so forced light/dark keeps the native rim highlight, refraction and glow intact.
+     * colorMode: -1 adaptive (follow sampled background), 0 force light, 1 force dark.
+     */
+    private fun applyNativeColorMode(view: View, effect: Any, colorMode: Int) {
+        if (colorMode < 0) return
+        try {
+            val dark = colorMode == 1
+            // Same switch as HwBottomNavigationView.setItemColorPickReceive(false, SceneType):
+            // stop Honor's automatic background color picking so the forced mode cannot be
+            // flipped back by the page tone after attach.
+            runCatching {
+                effect.javaClass.getMethod("setAdaptToBackground", Boolean::class.javaPrimitiveType)
+                    .invoke(effect, false)
+            }
+            val style = effect.javaClass.getMethod("getViewStyle").invoke(effect) ?: return
+            var updateColorMode: java.lang.reflect.Method? = null
+            var sc: Class<*>? = style.javaClass
+            while (sc != null && updateColorMode == null) {
+                updateColorMode = runCatching {
+                    sc!!.getDeclaredMethod("updateColorMode", Boolean::class.javaPrimitiveType)
+                        .apply { isAccessible = true }
+                }.getOrNull()
+                sc = sc.superclass
+            }
+            // SceneType bits used by AbsViewStyle.setScenes(): replace the color-mode
+            // bits with Dark/Light and let setScenes() rebuild the native repo params.
+            val sceneCls = loader?.loadClass("com.hihonor.uikit.transparency.effect.SceneType")
+            val colorMask = runCatching {
+                sceneCls!!.getField("COLOR_MODE_MASK").getInt(null)
+            }.getOrDefault(0)
+            val followMask = runCatching {
+                sceneCls!!.getField("FOLLOW_PATTERN_MASK").getInt(null)
+            }.getOrDefault(0)
+            fun sceneBit(name: String): Int = runCatching {
+                val e = sceneCls!!.getField(name).get(null)
+                sceneCls.getMethod("getMode").invoke(e) as Int
+            }.getOrDefault(0)
+            val darkBit = sceneBit("Dark")
+            val lightBit = sceneBit("Light")
+            val forceBit = sceneBit("ForceColorMode")
+            val followBit = sceneBit("FollowColorPick")
+            val apply = Runnable {
+                runCatching {
+                    style.javaClass.getMethod("setColorModeSource", Boolean::class.javaPrimitiveType)
+                        .invoke(style, true)
+                    // Official fixed color mode: ForceColorMode | Dark/Light, and clear
+                    // FollowColorPick/FollowUIMODE. HnVisualEffect.allowReceiveColorChanged
+                    // checks SceneType.isFollowColorPick(getScenes()), so as long as the
+                    // FollowColorPick bit stays set the system keeps changing the mode.
+                    // setScenes() runs the full setScenesWithBundle path (refreshScenes,
+                    // initScenes, updateScenes, resetParams, initEffectParams).
+                    updateColorMode?.invoke(style, dark)
+                    val current = style.javaClass.getMethod("getScenes").invoke(style) as Int
+                    val target = (current and (colorMask or followMask).inv()) or
+                        forceBit or (if (dark) darkBit else lightBit)
+                    style.javaClass.getMethod("setScenes", Int::class.javaPrimitiveType)
+                        .invoke(style, target)
+                    view.invalidate()
+                    val nowScenes = style.javaClass.getMethod("getScenes").invoke(style) as Int
+                    val allow = runCatching {
+                        effect.javaClass.getMethod("allowReceiveColorChanged").invoke(effect)
+                    }.getOrNull()
+                    Log.i(TAG, "Native color mode applied: dark=$dark scenes=${current.toString(16)}->${nowScenes.toString(16)} target=${target.toString(16)} followBit=${followBit.toString(16)} forceBit=${forceBit.toString(16)} allowColorChange=$allow")
+                }.onFailure { Log.w(TAG, "apply native color mode failed", it) }
+            }
+            apply.run()
+            view.post(apply)
+            view.postDelayed(apply, 120L)
+            view.postDelayed(apply, 400L)
+        } catch (t: Throwable) {
+            Log.w(TAG, "apply native color mode failed", t)
         }
     }
 

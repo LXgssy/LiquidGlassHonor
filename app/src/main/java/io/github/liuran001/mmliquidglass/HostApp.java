@@ -7,6 +7,7 @@ final class HostApp {
     static final HostApp WECHAT;
     static final HostApp NANZHI;
     static final HostApp AMAP;
+    static final HostApp DOUYIN;
     final String currentIndexMethod;
     final String[] hiddenSiblings;
     final String[] iconClassSuffixes;
@@ -26,7 +27,9 @@ final class HostApp {
         NANZHI = hostApp3;
         HostApp hostApp4 = new HostApp("com.autonavi.minimap", "com.autonavi.map.activity.SplashActivity", new String[0], new String[0], "", new String[0], new String[0], false, "com.autonavi.");
         AMAP = hostApp4;
-        ALL = new HostApp[]{hostApp, hostApp2, hostApp3, hostApp4};
+        HostApp hostApp5 = new HostApp("com.ss.android.ugc.aweme", "com.ss.android.ugc.aweme.main.MainActivity", new String[0], new String[0], "", new String[0], new String[0], false, "com.ss.android.ugc.aweme.");
+        DOUYIN = hostApp5;
+        ALL = new HostApp[]{hostApp, hostApp2, hostApp3, hostApp4, hostApp5};
     }
 
     private HostApp(String str, String str2, String[] strArr, String[] strArr2, String str3, String[] strArr3, String[] strArr4, boolean z, String str4) {

@@ -18,11 +18,16 @@ public class LiquidGlassModule extends XposedModule {
     private static boolean chatGapLogged;
     private static volatile LiquidGlassModule sSelf;
     private static volatile String sModuleApkPath;
+    private String moduleProcessName = "";
     private SharedPreferences appearance;
     private final SharedPreferences.OnSharedPreferenceChangeListener appearanceListener = new LiquidGlassModule$$ExternalSyntheticLambda0();
 
     interface AfterCallback {
         void after(XposedInterface.Chain chain) throws Throwable;
+    }
+
+    interface ResultCallback {
+        void after(XposedInterface.Chain chain, Object result) throws Throwable;
     }
 
     interface BeforeCallback {
@@ -82,6 +87,22 @@ public class LiquidGlassModule extends XposedModule {
         liquidGlassModule.hook(executable).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(new LiquidGlassModule$$ExternalSyntheticLambda1(afterCallback));
     }
 
+    static void hookAfterResult(Executable executable, ResultCallback callback) {
+        LiquidGlassModule liquidGlassModule = sSelf;
+        if (liquidGlassModule == null) {
+            throw new IllegalStateException("module instance not attached yet");
+        }
+        liquidGlassModule.hook(executable).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+            Object result = chain.proceed();
+            try {
+                callback.after(chain, result);
+            } catch (Throwable th) {
+                logErr("after-result hook failed", th);
+            }
+            return result;
+        });
+    }
+
     static void hookBefore(Executable executable, BeforeCallback beforeCallback) {
         LiquidGlassModule liquidGlassModule = sSelf;
         if (liquidGlassModule == null) {
@@ -109,6 +130,7 @@ public class LiquidGlassModule extends XposedModule {
 
     public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam moduleLoadedParam) {
         String processName = moduleLoadedParam.getProcessName();
+        this.moduleProcessName = processName;
         log(4, "onModuleLoaded process=" + processName + " api=" + getApiVersion() + " framework=" + getFrameworkName() + " " + getFrameworkVersion());
         HostApp hostAppForProcess = HostApp.forProcess(processName);
         if (hostAppForProcess == null) {
@@ -123,6 +145,11 @@ public class LiquidGlassModule extends XposedModule {
             com.themekit.honorglass.HonorGlassEngine.Companion.initialize(info != null ? info.sourceDir : null);
         } catch (Throwable th) {
             logErr("Honor glass module path unavailable", th);
+        }
+        io.github.offlineglass.hook.compat.XposedBridge.initialize(this);
+        if (hostAppForProcess == HostApp.DOUYIN) {
+            log(4, "Douyin LiquidTab hooks initialized");
+            return;
         }
         loadAppearance();
         try {
@@ -139,6 +166,10 @@ public class LiquidGlassModule extends XposedModule {
             Object arg = chain.getArg(0);
             if (arg instanceof Activity) {
                 Activity activity = (Activity) arg;
+                try {
+                    io.github.offlineglass.hook.HookConfigReader.INSTANCE.reportActive(activity, hostApp.pkg);
+                } catch (Throwable ignored) {
+                }
                 if (hostApp == HostApp.NANZHI) {
                     NanzhiHonorBar.install(activity);
                 } else if (hostApp == HostApp.AMAP) {
@@ -198,6 +229,20 @@ public class LiquidGlassModule extends XposedModule {
             return;
         }
         sApp = hostAppForPackage;
+        if (hostAppForPackage == HostApp.DOUYIN) {
+            try {
+                io.github.offlineglass.hook.compat.callbacks.XC_LoadPackage.LoadPackageParam input =
+                    new io.github.offlineglass.hook.compat.callbacks.XC_LoadPackage.LoadPackageParam();
+                input.packageName = packageLoadedParam.getPackageName();
+                input.processName = this.moduleProcessName == null || this.moduleProcessName.isEmpty()
+                    ? packageLoadedParam.getPackageName() : this.moduleProcessName;
+                input.classLoader = packageLoadedParam.getDefaultClassLoader();
+                new io.github.offlineglass.hook.HookEntry().handleLoadPackage(input);
+            } catch (Throwable th) {
+                logErr("Douyin hook install failed", th);
+            }
+            return;
+        }
         if (hostAppForPackage == HostApp.NANZHI || hostAppForPackage == HostApp.AMAP) {
             log(4, "target package loaded: " + hostAppForPackage.pkg + " native tab bar hook");
             return;

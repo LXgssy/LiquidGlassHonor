@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewParent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -60,6 +61,8 @@ fun HonorGlassButton(
     glassMode: Int = HonorGlassEngine.MODE_LIQUID,
     enabled: Boolean = true,
     fallbackColor: Int = 0x66FFFFFF,
+    glassColorMode: Int = -1,
+    glassTint: Color = Color.Transparent,
     contentColor: Color = MiuixTheme.colorScheme.onSurface,
     onInteractionActive: ((Boolean) -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit = {},
@@ -148,6 +151,19 @@ fun HonorGlassButton(
         contentAlignment = Alignment.Center,
     ) {
         if (glassActive) {
+            if (glassTint.alpha > 0f) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            scaleX = glassScaleX
+                            scaleY = glassScaleY
+                            translationX = glassTx
+                            translationY = glassTy
+                        }
+                        .background(glassTint, shape),
+                )
+            }
             HonorGlassBackdrop(
                 mode = glassMode,
                 modifier = Modifier.matchParentSize(),
@@ -156,6 +172,7 @@ fun HonorGlassButton(
                 skipRenderLayer = false,
                 buttonAnimator = true,
                 fallbackColor = fallbackColor,
+                glassColorMode = glassColorMode,
                 onNativeViewReady = { nativeGlassView = it },
             )
         } else {

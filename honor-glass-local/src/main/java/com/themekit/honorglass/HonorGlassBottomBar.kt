@@ -12,9 +12,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -51,10 +53,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -77,6 +84,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -166,6 +174,12 @@ fun HonorGlassBottomBar(
     accentColor: Color = MiuixTheme.colorScheme.primary,
     tabContentColor: Color = MiuixTheme.colorScheme.onSurface,
     surfaceContainer: Color = MiuixTheme.colorScheme.surfaceContainer,
+    glassColorMode: Int = -1,
+    glassTint: Color = Color.Transparent,
+    selectedMaskWidthInset: Dp = 0.dp,
+    /** Outward growth of the resting selected pill only; the pressed follow capsule is unchanged. */
+    restingIndicatorExpand: Dp = 0.dp,
+    overlayContent: @Composable BoxScope.() -> Unit = {},
     content: @Composable RowScope.((Int) -> Unit) -> Unit
 ) {
     // Follow the host surface's foreground tone instead of the system UI mode:
@@ -183,6 +197,7 @@ fun HonorGlassBottomBar(
     // 0.9.5-only rememberLayerBackdrop is only needed by the Miuix blur fallback.
     val tabsBackdrop = if (!glassActive) rememberLayerBackdrop() else null
     val density = LocalDensity.current
+    val restingExpandPx = with(density) { restingIndicatorExpand.toPx() }
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val animationScope = rememberCoroutineScope()
 
@@ -464,12 +479,24 @@ fun HonorGlassBottomBar(
         contentAlignment = Alignment.CenterStart
     ) {
         if (glassActive) {
+            // Optional underlay tuned for forced light/dark modes. It sits behind the native
+            // glass (never over it), so Honor's own rim highlight, glow and refraction stay
+            // fully visible on top.
+            if (glassTint.alpha > 0f) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { translationX = panelOffset }
+                        .background(glassTint, pillShape),
+                )
+            }
             HonorGlassBackdrop(
                 mode = glassMode,
                 modifier = Modifier
                     .matchParentSize()
                     .graphicsLayer { translationX = panelOffset },
                 cornerRadiusDp = tokens.baseCornerRadius.value,
+                glassColorMode = glassColorMode,
                 onNativeViewReady = { nativeGlassView = it },
             )
         }
@@ -482,13 +509,15 @@ fun HonorGlassBottomBar(
             // it stays sharp instead of being blurred. Draw it as a plain Android View so it
             // sits in the same native-view z order above the bar's AndroidView glass.
             val selectedTintArgb = if (isInDark) tokens.selectedTintDark.toArgb() else tokens.selectedTintLight.toArgb()
-            val selectedRadiusPx = with(density) { tokens.indicatorCornerRadius.toPx() }
+            val selectedRadiusPx = with(density) { (tokens.indicatorCornerRadius + restingIndicatorExpand).toPx() }
             Box(
                 Modifier
                     // Official Reader order: HnSelectedIndicator is child index 0, below the
                     // item icon/text views, so its highlight never hides the label.
                     .zIndex(0f)
-                    .padding(horizontal = tokens.bottomBarPadding)
+                    // Reduce the outer inset while growing the pill by the same amount on every
+                    // side so the resting highlight expands symmetrically without moving its slot.
+                    .padding(horizontal = tokens.bottomBarPadding - restingIndicatorExpand)
                     .graphicsLayer {
                         val progressOffset = dampedDragAnimation.value * tabWidthPx
                         translationX = if (isLtr) progressOffset + panelOffset + glassTx else -progressOffset + panelOffset + glassTx
@@ -501,8 +530,8 @@ fun HonorGlassBottomBar(
                         alpha = (1f - followAlpha.value).coerceIn(0f, 1f)
                     }
                     .clip(pillShape)
-                    .height(tokens.itemHeight)
-                    .width(indicatorWidthDp)
+                    .height(tokens.itemHeight + restingIndicatorExpand * 2)
+                    .width(indicatorWidthDp + restingIndicatorExpand * 2)
             ) {
                 AndroidView(
                     factory = { ctx ->
@@ -568,6 +597,12 @@ fun HonorGlassBottomBar(
                 )
             }
 
+            // Optional overlay sits above the masked icon/label row but below the
+            // pressed follow indicator (zIndex 3), so e.g. an unread badge is covered
+            // by the lifted glass capsule during press yet stays visible after release.
+            Box(Modifier.matchParentSize().zIndex(2f)) {
+                overlayContent()
+            }
         }
         Row(
             Modifier
@@ -644,11 +679,13 @@ fun HonorGlassBottomBar(
                                 Size(
                                     tabWidthPx + with(density) {
                                         (tokens.bottomBarItemMarginOffset * 2).toPx()
-                                    },
-                                    with(density) { tokens.itemHeight.toPx() },
+                                    } - with(density) { selectedMaskWidthInset.toPx() } + restingExpandPx * 2,
+                                    with(density) { tokens.itemHeight.toPx() } + restingExpandPx * 2,
                                 )
                             },
-                            cornerRadiusPx = { with(density) { tokens.indicatorCornerRadius.toPx() } },
+                            cornerRadiusPx = {
+                                with(density) { (tokens.indicatorCornerRadius + restingIndicatorExpand).toPx() }
+                            },
                             scaleX = {
                                 if (!glassActive) {
                                     1f

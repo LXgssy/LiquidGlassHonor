@@ -28,6 +28,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBars
@@ -58,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,25 +69,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import java.io.File
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import java.util.Locale
@@ -95,19 +109,26 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
+import io.github.offlineglass.config.GlassConfig
+import io.github.offlineglass.config.LocalSettings
+import io.github.offlineglass.config.ModernSettingsBridge
 import com.themekit.honorglass.HonorGlassBottomBar
 import com.themekit.honorglass.HonorGlassBottomBarItem
 import com.themekit.honorglass.HonorGlassEngine
@@ -244,20 +265,33 @@ internal object FairMemory {
 
 internal object ModuleConnection {
     private var service: XposedService? = null
+    private var appContext: Context? = null
     private var listening = false
+    private var activeHost by mutableStateOf<String?>(null)
     var framework by mutableStateOf("等待框架连接")
         private set
     var scope by mutableStateOf("")
         private set
-    val connected: Boolean get() = service != null
+    val connected: Boolean get() = service != null || activeHost != null
 
-    fun ensureListening() {
+    private fun hostLabel(pkg: String): String = when (pkg) {
+        "com.ss.android.ugc.aweme" -> "抖音"
+        "com.tencent.mm" -> "微信"
+        "com.tencent.mobileqq" -> "QQ"
+        "com.autonavi.minimap" -> "高德地图"
+        "com.zhnz" -> "南职云校园"
+        else -> pkg
+    }
+
+    fun ensureListening(context: Context? = null) {
+        if (context != null) appContext = context.applicationContext
         if (listening) return
         listening = true
         XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
             override fun onServiceBind(bound: XposedService) {
                 mainHandler.post {
                     service = bound
+                    activeHost = null
                     refresh()
                 }
             }
@@ -266,43 +300,73 @@ internal object ModuleConnection {
                 mainHandler.post {
                     if (service !== lost) return@post
                     service = null
+                    activeHost = null
                     framework = "框架未连接"
                     scope = ""
+                    refresh()
                 }
             }
         })
     }
 
     fun refresh() {
-        val bound = service ?: return
+        val bound = service
+        val ctx = appContext
         ioExecutor.execute {
-            try {
-                val name = bound.frameworkName + " " + bound.frameworkVersion
-                var targets = ""
+            if (bound != null) {
                 try {
-                    val apps = bound.scope
-                    val wx = apps.contains("com.tencent.mm")
-                    val qq = apps.contains("com.tencent.mobileqq")
-                    targets = when {
-                        wx && qq -> "微信、QQ 已勾选"
-                        wx -> "已勾选微信"
-                        qq -> "已勾选 QQ"
-                        else -> "尚未勾选应用"
+                    val name = bound.frameworkName + " " + bound.frameworkVersion
+                    var targets = ""
+                    try {
+                        val apps = bound.scope
+                        val wx = apps.contains("com.tencent.mm")
+                        val qq = apps.contains("com.tencent.mobileqq")
+                        targets = when {
+                            wx && qq -> "微信、QQ 已勾选"
+                            wx -> "已勾选微信"
+                            qq -> "已勾选 QQ"
+                            else -> "尚未勾选应用"
+                        }
+                    } catch (_: RuntimeException) {
+                    }
+                    val result = targets
+                    mainHandler.post {
+                        if (service === bound) {
+                            framework = name
+                            scope = result
+                        }
                     }
                 } catch (_: RuntimeException) {
-                }
-                val result = targets
-                mainHandler.post {
-                    if (service === bound) {
-                        framework = name
-                        scope = result
+                    mainHandler.post {
+                        if (service === bound) {
+                            framework = "暂时无法读取版本"
+                            scope = ""
+                        }
                     }
                 }
-            } catch (_: RuntimeException) {
-                mainHandler.post {
-                    if (service === bound) {
-                        framework = "暂时无法读取版本"
-                        scope = ""
+                return@execute
+            }
+            // LSPosed 的 libxposed XposedService 还没绑定到模块进程时，用宿主进程
+            // 通过 BarSettingsProvider 上报的活跃记录判断模块实际已经注入并生效。
+            val pkg = ctx?.let { c ->
+                val prefs = c.getSharedPreferences("offline_glass", Context.MODE_PRIVATE)
+                val p = prefs.getString("last_active_package", null)
+                val t = prefs.getLong("last_active_time", 0L)
+                val age = System.currentTimeMillis() - t
+                if (!p.isNullOrBlank() && age in 0..(30 * 60 * 1000L)) p else null
+            }
+            mainHandler.post {
+                if (service == null) {
+                    if (pkg != null) {
+                        activeHost = pkg
+                        framework = "LSPosed · 模块已注入"
+                        scope = "已检测到${hostLabel(pkg)}生效"
+                    } else if (activeHost != null) {
+                        activeHost = null
+                        if (framework == "LSPosed · 模块已注入") {
+                            framework = "等待框架连接"
+                            scope = ""
+                        }
                     }
                 }
             }
@@ -330,6 +394,28 @@ private fun buildReport(context: Context): String {
     val errors = Diagnostics.failures(context)
     val manual = Diagnostics.prefs(context).getString("manual", "")
     return (if (errors.isEmpty()) "" else "自动记录\n" + errors + "\n\n") + manual
+}
+
+private fun exportReport(context: Context, report: String) {
+    try {
+        val dir = File(context.cacheDir, "diagnostics").apply { mkdirs() }
+        val file = File(dir, "LiquidGlassHonor-diagnostics.txt")
+        file.writeText(report)
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "荣耀液态玻璃适配信息")
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, report)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, "导出适配信息").apply {
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    } catch (_: Throwable) {
+        Toast.makeText(context, "没有可用的导出应用", Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun openUrl(context: Context, url: String) {
@@ -361,8 +447,12 @@ class SettingsActivity : ComponentActivity() {
         const val ORIGINAL_OWNER = "liuran001"
         const val ORIGINAL_PROJECT = "WeChat-LiquidGlass"
         const val ORIGINAL_URL = "https://github.com/$ORIGINAL_OWNER/$ORIGINAL_PROJECT"
+        const val LIQUIDTAB_URL = "https://github.com/big-dictator/LiquidTab"
         const val ANDROID_LIQUID_GLASS_URL = "https://github.com/Kyant0/AndroidLiquidGlass"
+        const val KYANT_SHAPES_URL = "https://github.com/Kyant0/Shapes"
         const val MIUIX_URL = "https://github.com/compose-miuix-ui/miuix"
+        const val LIBXPOSED_API_URL = "https://github.com/libxposed/api"
+        const val LIBXPOSED_SERVICE_URL = "https://github.com/libxposed/service"
         const val URL = "https://github.com/$REPOSITORY"
         const val AUTHOR_COOLAPK_URL = "https://www.coolapk.com/u/32675019"
         const val UPDATE_DOWNLOAD_URL = "https://pan.quark.cn/s/ab6cdfae4f7c"
@@ -402,8 +492,10 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         AppContextHolder.app = applicationContext
-        ModuleConnection.ensureListening()
+        ModuleConnection.ensureListening(applicationContext)
         FairMemory.start(this)
+        ModernSettingsBridge.initialize(applicationContext)
+        LocalSettings.applyFormalDefaultsOnce(applicationContext)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
@@ -438,13 +530,13 @@ class SettingsActivity : ComponentActivity() {
 }
 
 @Composable
-private fun immersiveListPadding(bottomClearance: Dp): PaddingValues {
+private fun immersiveListPadding(bottomClearance: Dp, topPadding: Dp = 4.dp): PaddingValues {
     val nav = WindowInsets.navigationBars.asPaddingValues()
     val direction = LocalLayoutDirection.current
     return PaddingValues(
         start = 12.dp + nav.calculateStartPadding(direction),
         end = 12.dp + nav.calculateEndPadding(direction),
-        top = 4.dp,
+        top = topPadding,
         bottom = bottomClearance + nav.calculateBottomPadding(),
     )
 }
@@ -464,40 +556,92 @@ private fun MainTabsScreen() {
     val cs = MiuixTheme.colorScheme
     val titleColor = cs.onSurface
     val pageBackground = if (isSystemInDarkTheme()) Color(0xFF111113) else Color(0xFFF2F3F5)
-    var tab by rememberSaveable { mutableStateOf(FairMemory.restoreTab(context).coerceIn(0, 1)) }
+    var tab by rememberSaveable { mutableStateOf(FairMemory.restoreTab(context).coerceIn(0, 2)) }
     LaunchedEffect(tab) { FairMemory.saveTab(context, tab) }
     val backdrop = rememberLayerBackdrop()
+    val topBarScrollBehavior = MiuixScrollBehavior()
+    LaunchedEffect(tab) {
+        // 切换页面时顶部栏回到展开态，避免残留上一页的折叠/模糊状态。
+        topBarScrollBehavior.state.heightOffset = 0f
+        topBarScrollBehavior.state.contentOffset = 0f
+    }
+    val glassBackdrop = rememberGraphicsLayer()
+    val topBlurLayer = rememberGraphicsLayer()
+    var contentSize by remember { mutableStateOf(IntSize.Zero) }
+    val progressBlurEffect = rememberProgressiveTopBlurEffect(40.dp)
+    val density = LocalDensity.current
+    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val topBlurBandHeightPx = with(density) {
+        computeTopBlurBandHeightPx(
+            statusBarHeight.toPx(),
+            56.dp.toPx(), // 与 Miuix TopAppBar 折叠高度一致
+        )
+    }
+    val pageTitle = when (tab) { 0 -> "荣耀液态玻璃"; 1 -> "设置"; else -> "关于" }
 
-    Column(Modifier.fillMaxSize().background(pageBackground).statusBarsPadding()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (tab == 0) "荣耀液态玻璃" else "关于",
-                color = titleColor,
-                fontSize = 36.sp,
-                lineHeight = 42.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            if (tab == 1) {
-                TextButton(
-                    text = if (ReleaseUi.checking) "检查中…" else "检查更新",
-                    enabled = !ReleaseUi.checking,
-                    onClick = { ReleaseCheck.check(context, true) },
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(pageBackground)
+            .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+        containerColor = pageBackground,
+        topBar = {
+            // 顶部栏背景透明，页面内容滚动到其下方时叠一层自上而下渐隐的渐进模糊，
+            // 展开时大标题、滚动后收起为居中标题并出现顶部渐变悬浮标题栏。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawTopBarProgressiveBlur(
+                            backdropLayer = glassBackdrop,
+                            blurLayer = topBlurLayer,
+                            backdropSize = contentSize,
+                            bandHeightPx = topBlurBandHeightPx,
+                            progress = topBarScrollBehavior.state.collapsedFraction,
+                            effect = progressBlurEffect,
+                        )
+                    },
+            ) {
+                TopAppBar(
+                    title = pageTitle,
+                    largeTitle = pageTitle,
+                    color = Color.Transparent,
+                    titleColor = titleColor,
+                    largeTitleColor = titleColor,
+                    scrollBehavior = topBarScrollBehavior,
+                    actions = {
+                        if (tab == 2) {
+                            TextButton(
+                                text = if (ReleaseUi.checking) "检查中…" else "检查更新",
+                                enabled = !ReleaseUi.checking,
+                                onClick = { ReleaseCheck.check(context, true) },
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                        }
+                    },
                 )
             }
-        }
-
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                if (tab == 0) {
-                    MainPage()
-                } else {
-                    AboutPage()
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize()) {
+            // 页面内容层供顶部渐进模糊与液态玻璃底栏采样；底栏作为同级节点不参与录制。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { contentSize = it }
+                    .layerBackdrop(backdrop)
+                    .drawWithContent {
+                        glassBackdrop.record {
+                            this@drawWithContent.drawContent()
+                        }
+                        drawLayer(glassBackdrop)
+                    }
+                    .background(pageBackground),
+            ) {
+                when (tab) {
+                    0 -> MainPage(topPadding = padding.calculateTopPadding() + 4.dp)
+                    1 -> SettingsPage(topPadding = padding.calculateTopPadding() + 4.dp)
+                    else -> AboutPage(topPadding = padding.calculateTopPadding() + 4.dp)
                 }
             }
 
@@ -511,11 +655,11 @@ private fun MainTabsScreen() {
                     contentAlignment = Alignment.Center,
                 ) {
                     HonorGlassBottomBar(
-                        modifier = Modifier.width(200.dp),
+                        modifier = Modifier.width(240.dp),
                         selectedIndex = tab,
                         onSelected = { tab = it },
                         backdrop = backdrop,
-                        tabsCount = 2,
+                        tabsCount = 3,
                         glassMode = HonorGlassEngine.MODE_LIQUID,
                         accentColor = cs.primary,
                         tabContentColor = cs.onSurface,
@@ -533,7 +677,14 @@ private fun MainTabsScreen() {
                             onClick = { activate(1) },
                             index = 1,
                         ) {
-                            HonorBottomTabContent(MiuixIcons.Info, "关于", tab == 1, cs.onSurface)
+                            HonorBottomTabContent(MiuixIcons.Settings, "设置", tab == 1, cs.onSurface)
+                        }
+                        HonorGlassBottomBarItem(
+                            selected = tab == 2,
+                            onClick = { activate(2) },
+                            index = 2,
+                        ) {
+                            HonorBottomTabContent(MiuixIcons.Info, "关于", tab == 2, cs.onSurface)
                         }
                     }
                 }
@@ -608,14 +759,13 @@ private fun HonorBottomTabContent(
 }
 
 @Composable
-private fun MainPage() {
+private fun MainPage(topPadding: Dp = 4.dp) {
     val context = LocalContext.current
     val cs = MiuixTheme.colorScheme
     var failuresText by remember { mutableStateOf(Diagnostics.failures(context)) }
     var manualAvailable by remember { mutableStateOf(Diagnostics.prefs(context).contains("manual")) }
     var collecting by remember { mutableStateOf(false) }
     var reportDialog by remember { mutableStateOf<String?>(null) }
-    var reportedConnectionFailure by remember { mutableStateOf(false) }
     var reportedScopeFailure by remember { mutableStateOf(false) }
 
     val refreshReports = {
@@ -629,10 +779,9 @@ private fun MainPage() {
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     LaunchedEffect(Unit) {
-        delay(5000)
-        if (!ModuleConnection.connected && !reportedConnectionFailure) {
-            reportedConnectionFailure = true
-            recordFrameworkFailure(context, "打开模块 5 秒后仍未连接框架")
+        while (true) {
+            delay(1500)
+            ModuleConnection.refresh()
         }
     }
     LaunchedEffect(ModuleConnection.scope) {
@@ -645,17 +794,17 @@ private fun MainPage() {
     val framework = ModuleConnection.framework
     val scope = ModuleConnection.scope
     val connected = ModuleConnection.connected
+    LaunchedEffect(connected) {
+        if (connected) {
+            Diagnostics.prefs(context).edit().remove("frameworkFailure").apply()
+            refreshReports()
+        }
+    }
     val status = if (scope.isEmpty()) framework else context.getString(R.string.framework_scope, framework, scope)
     val failureLabel = when {
         failuresText.isNotEmpty() -> "已自动记录异常"
         manualAvailable -> "已保存手动报告"
         else -> "暂无异常记录"
-    }
-    val scopeValue = when {
-        scope.contains("微信") && scope.contains("QQ") -> "微信 + QQ"
-        scope.contains("微信") -> "微信"
-        scope.contains("QQ") -> "QQ"
-        else -> "N/A"
     }
     val versionName = remember {
         try {
@@ -684,16 +833,16 @@ private fun MainPage() {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = immersiveListPadding(96.dp),
+        contentPadding = immersiveListPadding(96.dp, topPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val connectionFailed = !connected && (framework != "等待框架连接" || reportedConnectionFailure)
+        // XposedService binding is optional on some LSPosed builds; without a
+        // service or a host heartbeat we are still waiting, not necessarily inactive.
+        val connectionFailed = !connected && framework == "框架未连接"
         if (connectionFailed) {
             item { CirnoBanner("此模块尚未被 Xposed 激活！") }
-            if (framework != "等待框架连接") {
-                item {
-                    CirnoBanner("长时间未连接：请检查 LSPosed 中「荣耀液态玻璃」是否启用，并勾选微信 / QQ 作用域后重启。")
-                }
+            item {
+                CirnoBanner("框架连接已断开：请检查 LSPosed 中「荣耀液态玻璃」是否启用，并勾选微信 / QQ 作用域后重启。")
             }
         } else if (connected && scope == "尚未勾选应用") {
             item { CirnoBanner("尚未勾选应用：请在 LSPosed 中为「荣耀液态玻璃」勾选微信和/或 QQ。") }
@@ -712,7 +861,6 @@ private fun MainPage() {
                     else -> "工作中"
                 },
                 version = "版本: $versionName",
-                scopeLine = "作用域: $scopeValue",
                 state = when {
                     !connected && framework == "等待框架连接" -> KsuStatusState.Waiting
                     connected && scope != "尚未勾选应用" -> KsuStatusState.Working
@@ -841,7 +989,11 @@ private fun MainPage() {
                     style = MiuixTheme.textStyles.body2,
                     color = cs.onSurface,
                     lineHeight = 19.sp,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp),
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -850,11 +1002,11 @@ private fun MainPage() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TextButton(
-                    text = "清空",
+                    text = "清空记录",
                     onClick = {
-                        Diagnostics.prefs(context).edit().clear().apply()
-                        refreshReports()
+                        Diagnostics.prefs(context).edit().clear().commit()
                         reportDialog = null
+                        refreshReports()
                     },
                     modifier = Modifier.weight(1f),
                 )
@@ -863,17 +1015,28 @@ private fun MainPage() {
                     onClick = { reportDialog = null },
                     modifier = Modifier.weight(1f),
                 )
-                Button(
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    text = "复制",
                     onClick = {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         clipboard.setPrimaryClip(ClipData.newPlainText("LiquidGlass", report))
                         Toast.makeText(context, "适配信息已复制", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = { exportReport(context, report) },
+                    modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColorsPrimary(),
                 ) {
                     Text(
-                        text = "复制",
+                        text = "导出",
                         style = MiuixTheme.textStyles.button,
                         fontWeight = FontWeight.Medium,
                     )
@@ -926,31 +1089,35 @@ private enum class KsuStatusState { Working, Waiting, Warning }
 private fun KsuStatusCard(
     title: String,
     version: String,
-    scopeLine: String,
     state: KsuStatusState,
     badge: String,
 ) {
     val cs = MiuixTheme.colorScheme
+    val dark = isSystemInDarkTheme()
     val accent = when (state) {
-        KsuStatusState.Working -> Color(0xFF34C759)
-        KsuStatusState.Waiting -> Color(0xFFFF9F0A)
-        KsuStatusState.Warning -> Color(0xFFD93025)
+        KsuStatusState.Working -> if (dark) Color(0xFF30D158) else Color(0xFF34C759)
+        KsuStatusState.Waiting -> if (dark) Color(0xFFFFB340) else Color(0xFFFF9F0A)
+        KsuStatusState.Warning -> if (dark) Color(0xFFFF6B60) else Color(0xFFD93025)
     }
+    // KernelSU-style tonal status card: light tint in light mode, deep tinted
+    // container with bright accent and light text in dark mode.
     val background = when (state) {
-        KsuStatusState.Working -> Color(0xFFD6F5E2)
-        KsuStatusState.Waiting -> Color(0xFFFFF1CF)
-        KsuStatusState.Warning -> Color(0xFFFFE2DF)
-    }.copy(alpha = 0.9f)
+        KsuStatusState.Working -> if (dark) Color(0xFF1E3A2B) else Color(0xFFD6F5E2)
+        KsuStatusState.Waiting -> if (dark) Color(0xFF3B2F16) else Color(0xFFFFF1CF)
+        KsuStatusState.Warning -> if (dark) Color(0xFF3D1E1B) else Color(0xFFFFE2DF)
+    }
+    val cardText = if (dark) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
     Card(
         modifier = Modifier.fillMaxWidth().heightIn(min = 144.dp),
         cornerRadius = 28.dp,
-        colors = CardDefaults.defaultColors(color = background),
+        colors = CardDefaults.defaultColors(color = Color.Transparent),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 144.dp)
-                .clip(RoundedCornerShape(28.dp)),
+                .clip(RoundedCornerShape(28.dp))
+                .background(background),
         ) {
             KsuCheckWatermark(
                 color = accent,
@@ -962,7 +1129,7 @@ private fun KsuStatusCard(
                     fontSize = 28.sp,
                     lineHeight = 34.sp,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
+                    color = cardText,
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -971,7 +1138,7 @@ private fun KsuStatusCard(
                         fontSize = 15.sp,
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = cs.onSurface,
+                        color = cardText,
                     )
                     Spacer(Modifier.width(8.dp))
                     Box(
@@ -985,18 +1152,10 @@ private fun KsuStatusCard(
                             fontSize = 12.sp,
                             lineHeight = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF3A3A3C),
+                            color = if (dark) accent else Color(0xFF1C1C1E),
                         )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = scopeLine,
-                    fontSize = 17.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
-                )
             }
         }
     }
@@ -1317,8 +1476,223 @@ private fun UsageCard(appName: String, routes: List<Triple<String, String, Strin
     }
 }
 
+private data class AdaptedBarApp(val label: String, val packageName: String, val note: String)
+
+private val ADAPTED_BAR_APPS = listOf(
+    AdaptedBarApp("微信", "com.tencent.mm", "微信首页液态玻璃底栏"),
+    AdaptedBarApp("QQ", "com.tencent.mobileqq", "QQ 首页液态玻璃底栏"),
+    AdaptedBarApp("高德地图", "com.autonavi.minimap", "高德地图液态玻璃底栏"),
+    AdaptedBarApp("南职云校园", "com.zhnz", "南职云校园液态玻璃底栏"),
+    AdaptedBarApp("抖音", "com.ss.android.ugc.aweme", "抖音沉浸式液态玻璃底栏"),
+)
+
 @Composable
-private fun AboutPage() {
+private fun ThemeChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MiuixTheme.colorScheme
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) cs.primary else cs.onSurface.copy(alpha = 0.08f))
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp, horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else cs.onSurface,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun SettingsPage(topPadding: Dp = 4.dp) {
+    val context = LocalContext.current
+    val installedBarApps = remember {
+        val pm = context.packageManager
+        ADAPTED_BAR_APPS.filter { app ->
+            runCatching { pm.getPackageInfo(app.packageName, 0) }.isSuccess
+        }
+    }
+    val cs = MiuixTheme.colorScheme
+    var revision by remember { mutableIntStateOf(0) }
+    val globalAuto = remember(revision) { LocalSettings.globalAutoInvert(context) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = immersiveListPadding(96.dp, topPadding),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            SmallTitle(
+                text = "自动反色",
+                insideMargin = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
+            )
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 24.dp,
+                colors = glassCardColors(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "开启自动反色",
+                            style = MiuixTheme.textStyles.title4,
+                            color = cs.onSurface,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "关闭后各应用底栏不再根据页面内容自动切换深浅色，改为跟随系统。",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = cs.onSurfaceVariantSummary,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = globalAuto,
+                        onCheckedChange = {
+                            LocalSettings.setGlobalAutoInvert(context, it)
+                            revision++
+                        },
+                    )
+                }
+            }
+        }
+
+        item {
+            SmallTitle(
+                text = "应用单独设置",
+                insideMargin = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
+            )
+        }
+        installedBarApps.forEach { app ->
+            item(key = app.packageName) {
+                val appAuto = remember(revision, app.packageName) {
+                    LocalSettings.appAutoInvertRaw(context, app.packageName)
+                }
+                val themeMode = remember(revision, app.packageName) {
+                    LocalSettings.appThemeModeRaw(context, app.packageName)
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 24.dp,
+                    colors = glassCardColors(),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = app.label,
+                                    style = MiuixTheme.textStyles.title4,
+                                    color = cs.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = app.note,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = cs.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                            color = cs.dividerLine,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "自动反色",
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = cs.onSurface,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = if (globalAuto) "跟随页面内容自动切换深浅色" else "全局自动反色已关闭",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = cs.onSurfaceVariantSummary,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Switch(
+                                checked = appAuto,
+                                enabled = globalAuto,
+                                onCheckedChange = {
+                                    LocalSettings.setAppAutoInvert(context, app.packageName, it)
+                                    revision++
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "底栏外观",
+                            style = MiuixTheme.textStyles.body1,
+                            color = cs.onSurface,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemeChoiceChip(
+                                label = "跟随系统",
+                                selected = themeMode == GlassConfig.THEME_SYSTEM,
+                                onClick = {
+                                    LocalSettings.setAppThemeMode(
+                                        context, app.packageName, GlassConfig.THEME_SYSTEM)
+                                    revision++
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            ThemeChoiceChip(
+                                label = "浅色底栏",
+                                selected = themeMode == GlassConfig.THEME_LIGHT,
+                                onClick = {
+                                    LocalSettings.setAppThemeMode(
+                                        context, app.packageName, GlassConfig.THEME_LIGHT)
+                                    revision++
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            ThemeChoiceChip(
+                                label = "深色底栏",
+                                selected = themeMode == GlassConfig.THEME_DARK,
+                                onClick = {
+                                    LocalSettings.setAppThemeMode(
+                                        context, app.packageName, GlassConfig.THEME_DARK)
+                                    revision++
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutPage(topPadding: Dp = 4.dp) {
     val context = LocalContext.current
     val cs = MiuixTheme.colorScheme
     val versionName = remember {
@@ -1340,7 +1714,7 @@ private fun AboutPage() {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = immersiveListPadding(96.dp),
+        contentPadding = immersiveListPadding(96.dp, topPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
@@ -1403,9 +1777,21 @@ private fun AboutPage() {
                     )
                     HorizontalDivider(color = cs.dividerLine)
                     AboutProjectRow(
+                        name = "big-dictator/LiquidTab",
+                        note = "抖音沉浸式底栏与页面控制器实现参考",
+                        onClick = { openUrl(context, SettingsActivity.LIQUIDTAB_URL) },
+                    )
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutProjectRow(
                         name = "Kyant0/AndroidLiquidGlass",
-                        note = "液态玻璃视觉效果参考",
+                        note = "液态玻璃视觉效果与 Backdrop 参考",
                         onClick = { openUrl(context, SettingsActivity.ANDROID_LIQUID_GLASS_URL) },
+                    )
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutProjectRow(
+                        name = "Kyant0/Shapes",
+                        note = "液态玻璃形状组件库",
+                        onClick = { openUrl(context, SettingsActivity.KYANT_SHAPES_URL) },
                     )
                     HorizontalDivider(color = cs.dividerLine)
                     AboutProjectRow(
@@ -1418,6 +1804,18 @@ private fun AboutPage() {
                         name = "Jetpack Compose",
                         note = "模块页面声明式 UI 框架",
                         onClick = { openUrl(context, "https://developer.android.com/jetpack/compose") },
+                    )
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutProjectRow(
+                        name = "libxposed/api",
+                        note = "Modern Xposed API",
+                        onClick = { openUrl(context, SettingsActivity.LIBXPOSED_API_URL) },
+                    )
+                    HorizontalDivider(color = cs.dividerLine)
+                    AboutProjectRow(
+                        name = "libxposed/service",
+                        note = "LSPosed 模块服务接口",
+                        onClick = { openUrl(context, SettingsActivity.LIBXPOSED_SERVICE_URL) },
                     )
                 }
             }

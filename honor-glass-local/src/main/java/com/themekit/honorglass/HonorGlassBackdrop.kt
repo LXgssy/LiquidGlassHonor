@@ -41,6 +41,7 @@ fun HonorGlassBackdrop(
     useDefaultRepo: Boolean = false,
     scene: String = "AUTO",
     fallbackColor: Int = 0xCC1B1F2A.toInt(),
+    glassColorMode: Int = -1,
     onNativeViewReady: (View?) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -99,6 +100,7 @@ fun HonorGlassBackdrop(
             applied = engine.apply(
                 v, mode, radiusPx, interactive, followMaterial, selectedMaterial,
                 skipRenderLayer, buttonAnimator, searchAnimator, useDefaultRepo, scene,
+                glassColorMode,
             )
             if (!applied) {
                 v.background = GradientDrawable(

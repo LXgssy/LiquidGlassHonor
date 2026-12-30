@@ -33,7 +33,6 @@ internal fun Modifier.honorSelectedAccentMask(
 ): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
-        drawContent()
         val c = center()
         val s = maskSize()
         val r = cornerRadiusPx().coerceAtMost(minOf(s.width, s.height) / 2f)
@@ -50,6 +49,7 @@ internal fun Modifier.honorSelectedAccentMask(
                 ),
             )
         }
+        drawContent()
         withTransform({ scale(scaleX(), scaleY(), pivot = c) }) {
             clipPath(path) {
                 drawRect(color = accentColor, blendMode = BlendMode.SrcAtop)

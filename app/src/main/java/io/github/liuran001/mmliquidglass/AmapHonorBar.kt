@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -66,110 +67,64 @@ private val AMAP_DEFAULT_LABELS = listOf("首页", "探索", "长按说话", "�
 private val AMAP_DEFAULT_ACCENT = 0xFF2878FF.toInt()
 
 /**
- * 高德地图 keeps its five-tab home navigation as a native LinearLayout inside
- * SplashActivity. Each item is a RelativeLayout (tab_bar_item_parent) containing
- * tab_img and tab_name_v2; the selected item gets a visible child under tab_bg_layer.
- * We mirror those cells into HonorGlassBottomBar while proxying clicks to the cells.
+ * 高德地图 builds a separate five-tab bottom bar for each main page (首页 / 探索 / 我的)
+ * inside its fragment container; the 打车 page has no native tab bar. The bar is always
+ * native RelativeLayout cells (tab_bar_item_parent) with tab_img + tab_name_v2.
+ *
+ * We keep one Compose overlay at the top of the window decor so it stays interactive above
+ * every page layer, rebind it whenever Amap swaps the active tab row, and keep showing the
+ * last known tabs on the full-screen 打车 page so the bar does not vanish there.
  */
 object AmapHonorBar {
     internal val controllers = WeakHashMap<View, AmapBarController>()
-    private val pendingDecors = WeakHashMap<View, Boolean>()
-    private val watchers = WeakHashMap<View, ViewTreeObserver.OnGlobalLayoutListener>()
 
     @JvmStatic
     fun install(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
         val decor = activity.window?.decorView ?: return
         val existing = controllers[decor]
-        if (existing != null && existing.isAttached()) {
+        if (existing != null && existing.isAlive()) {
             existing.syncNow()
             return
         }
-        ensureLayoutWatcher(activity, decor)
-        if (pendingDecors[decor] == true) return
-        pendingDecors[decor] = true
-        val runnable = object : Runnable {
-            private var attempts = 0
-            override fun run() {
-                if (activity.isFinishing || activity.isDestroyed) {
-                    pendingDecors.remove(decor)
-                    return
-                }
-                if (tryAttach(activity)) {
-                    pendingDecors.remove(decor)
-                    return
-                }
-                if (++attempts >= 40) {
-                    pendingDecors.remove(decor)
-                    return
-                }
-                decor.postDelayed(this, 150L)
-            }
+        val controller = AmapBarController(activity, decor)
+        if (controller.attach()) {
+            controllers[decor] = controller
+            LiquidGlassModule.log(4, "Amap honor controller attached")
         }
-        decor.post(runnable)
     }
 
-    private fun ensureLayoutWatcher(activity: Activity, decor: View) {
-        if (watchers.containsKey(decor)) return
-        val listener = object : ViewTreeObserver.OnGlobalLayoutListener {
-            override fun onGlobalLayout() {
-                if (activity.isFinishing || activity.isDestroyed) return
-                val current = controllers[decor]
-                if (current != null && current.isAttached()) {
-                    current.syncNow()
-                    return
-                }
-                if (tryAttach(activity)) {
-                    removeWatcher(decor, this)
-                }
-            }
-        }
-        watchers[decor] = listener
-        decor.viewTreeObserver.addOnGlobalLayoutListener(listener)
-    }
-
-    private fun removeWatcher(decor: View, listener: ViewTreeObserver.OnGlobalLayoutListener) {
-        watchers.remove(decor)
-        runCatching { decor.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
-    }
-
-    private fun tryAttach(activity: Activity): Boolean {
-        val decor = activity.window?.decorView ?: return false
-        controllers[decor]?.let { if (it.isAttached()) return true }
-        val row = findTabRow(decor) ?: return false
-        val controller = AmapBarController(activity, decor, row)
-        if (!controller.attach()) return false
-        controllers[decor] = controller
-        watchers.remove(decor)?.let { l ->
-            runCatching { decor.viewTreeObserver.removeOnGlobalLayoutListener(l) }
-        }
-        LiquidGlassModule.log(4, "Amap honor bar attached row=${row.javaClass.name}")
-        return true
-    }
-
-    private fun findTabRow(root: View): ViewGroup? {
+    internal fun findActiveRow(root: View): ViewGroup? {
         val id = root.resources.getIdentifier("tab_bar_item_parent", "id", AMAP_PACKAGE)
         if (id == View.NO_ID) return null
-        val cells = ArrayList<View>()
-        collectCells(root, id, cells)
-        if (cells.size < 3) return null
-        var parent = cells[0].parent
-        while (parent is ViewGroup) {
-            var count = 0
-            for (i in 0 until parent.childCount) {
-                if (parent.getChildAt(i).id == id) count++
+        val groups = ArrayList<ViewGroup>()
+        collectRowGroups(root, id, groups)
+        for (i in groups.indices.reversed()) {
+            val row = groups[i]
+            if (!row.isAttachedToWindow || !row.isShown || row.visibility != View.VISIBLE) continue
+            if (row.width <= 0 || row.height <= 0) continue
+            var visibleCells = 0
+            for (c in 0 until row.childCount) {
+                val child = row.getChildAt(c)
+                if (child.id == id && child.visibility == View.VISIBLE) visibleCells++
             }
-            if (count >= 3) return parent
-            parent = parent.parent as? ViewGroup
+            if (visibleCells >= 3) return row
         }
         return null
     }
 
-    private fun collectCells(view: View, id: Int, out: MutableList<View>) {
-        if (view.id == id) out.add(view)
-        if (out.size >= 8) return
+    private fun collectRowGroups(view: View, id: Int, out: MutableList<ViewGroup>) {
         if (view is ViewGroup) {
-            for (i in 0 until view.childCount) collectCells(view.getChildAt(i), id, out)
+            var count = 0
+            for (i in 0 until view.childCount) {
+                if (view.getChildAt(i).id == id) count++
+            }
+            if (count >= 3) out.add(view)
+            for (i in 0 until view.childCount) {
+                val child = view.getChildAt(i)
+                if (child.id == id) continue
+                collectRowGroups(child, id, out)
+            }
         }
     }
 
@@ -190,9 +145,7 @@ object AmapHonorBar {
 internal class AmapBarController(
     private val activity: Activity,
     private val decor: View,
-    private val row: ViewGroup,
 ) {
-    private val host: ViewGroup = findHost(row)
     internal lateinit var view: ComposeView
     var selected by mutableStateOf(0)
         private set
@@ -203,28 +156,45 @@ internal class AmapBarController(
     var tabs by mutableStateOf<List<HonorTabIcons>>(emptyList())
         private set
 
-    private var preDraw: ViewTreeObserver.OnPreDrawListener? = null
-    private var lastSyncAt = 0L
+    private var boundRow: ViewGroup? = null
+    private var currentCells: List<ViewGroup> = emptyList()
+    private var lastCells: List<ViewGroup> = emptyList()
     private var lastAccent = 0
     private var lastDark: Boolean? = null
-    private var firstCaptureDone = false
+    private var lastCaptureSelected = -2
+    private var ridePersistent = false
+    private var pendingSelection = -1
+    private var pendingUntil = 0L
+    private var rideLeavePending = false
+    private var rideLeaveToken = 0
+    private var lastRideDialogTapAt = 0L
+    private var preDraw: ViewTreeObserver.OnPreDrawListener? = null
+    private var layoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
+    private var lastSyncAt = 0L
+    private var lastVisible: Boolean? = null
+    private var lastLeft = -1
+    private var lastTop = -1
+    private var lastWidth = -1
+    private var lastHeight = -1
 
-    fun isAttached(): Boolean = ::view.isInitialized && view.parent === host && row.parent != null
+    fun isAlive(): Boolean = ::view.isInitialized && view.parent === decor
 
     fun attach(): Boolean {
-        if (row.parent == null) return false
+        if (decor !is FrameLayout) return false
         val owner = HonorComposeOwner()
-        val windowDecor = activity.window?.decorView
-        if (windowDecor != null) attachComposeOwners(windowDecor, owner)
+        attachComposeOwners(decor, owner)
         val self = this
-        val pad = (12f * row.resources.displayMetrics.density).toInt()
-        val compose = ComposeView(moduleResourcesContext(host.context)).apply {
+        val compose = ComposeView(moduleResourcesContext(decor.context)).apply {
+            // This overlay mirrors a native bar; keep it out of the accessibility tree so
+            // Compose never resolves its library string ids through the host resource table.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             attachComposeOwners(this, owner)
             clipChildren = false
             clipToPadding = false
             isClickable = false
             isFocusable = false
+            visibility = View.GONE
             setContent {
                 val d = dark
                 val scheme = remember(d) {
@@ -240,22 +210,13 @@ internal class AmapBarController(
             })
         }
         view = compose
-        row.alpha = 0f
-        if (host is FrameLayout) {
-            val params = FrameLayout.LayoutParams(
-                row.width + pad * 2,
-                row.height + pad * 2,
-                Gravity.TOP or Gravity.START,
-            )
-            host.addView(compose, params)
-        } else {
-            host.addView(compose)
-        }
-        runCatching { host.clipChildren = false }
-        updateBounds()
+        decor.addView(compose, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.START))
+        val global = ViewTreeObserver.OnGlobalLayoutListener { rescanAndSync() }
+        layoutListener = global
+        decor.viewTreeObserver.addOnGlobalLayoutListener(global)
         val listener = ViewTreeObserver.OnPreDrawListener {
             val now = SystemClock.uptimeMillis()
-            if (now - lastSyncAt >= 100L) {
+            if (now - lastSyncAt >= 80L) {
                 lastSyncAt = now
                 syncNow()
             }
@@ -267,62 +228,119 @@ internal class AmapBarController(
         return true
     }
 
-    private fun updateBounds() {
-        if (host !is FrameLayout || !::view.isInitialized) return
-        val rowLoc = IntArray(2)
-        val hostLoc = IntArray(2)
-        row.getLocationInWindow(rowLoc)
-        host.getLocationInWindow(hostLoc)
-        val pad = (12f * host.resources.displayMetrics.density).toInt()
-        val left = (rowLoc[0] - hostLoc[0] - pad).coerceAtLeast(0)
-        val top = rowLoc[1] - hostLoc[1] - pad
-        val width = row.width + pad * 2
-        val height = row.height + pad * 2
-        if (width <= 0 || height <= 0) return
-        val lp = view.layoutParams as? FrameLayout.LayoutParams ?: return
-        if (lp.width != width || lp.height != height || lp.leftMargin != left || lp.topMargin != top) {
-            lp.width = width
-            lp.height = height
-            lp.leftMargin = left
-            lp.topMargin = top
-            lp.gravity = Gravity.TOP or Gravity.START
-            view.layoutParams = lp
+    private fun rescanAndSync() {
+        if (!isAlive()) return
+        bindActiveRow(AmapHonorBar.findActiveRow(decor))
+        syncNow()
+    }
+
+    private fun bindActiveRow(row: ViewGroup?) {
+        if (row === boundRow) return
+        if (boundRow != null && boundRow?.parent != null) {
+            // Keep previously hidden rows hidden; a returning row will be rebound explicitly.
+        }
+        val changedPage = row != null && row !== boundRow
+        boundRow = row
+        if (row != null) {
+            row.alpha = 0f
+            lastCaptureSelected = -2
+            currentCells = visibleCells(row)
+            if (currentCells.size >= 3) lastCells = currentCells
+            if (changedPage) {
+                ridePersistent = false
+                pendingSelection = -1
+            }
+        } else {
+            currentCells = emptyList()
         }
     }
 
     fun syncNow() {
-        if (!isAttached()) return
-        updateBounds()
-        if (row.alpha != 0f) row.alpha = 0f
-        val visible = row.visibility == View.VISIBLE && row.isShown && row.width > 0
-        val targetVis = if (visible) View.VISIBLE else View.GONE
-        if (view.visibility != targetVis) view.visibility = targetVis
-        if (!visible) return
-
-        val cells = visibleCells()
-        if (cells.size < 3) return
-        detectSelection(cells)?.let { s ->
-            if (s.selected != selected) selected = s.selected
-            if (s.accent != lastAccent) {
-                lastAccent = s.accent
-                accent = Color(s.accent)
-            }
-            if (s.dark != lastDark) {
-                lastDark = s.dark
-                dark = s.dark
+        if (!isAlive()) return
+        var row = boundRow
+        if (row == null || !row.isAttachedToWindow || !row.isShown || row.visibility != View.VISIBLE || row.width <= 0 || row.height <= 0) {
+            row = AmapHonorBar.findActiveRow(decor)
+            bindActiveRow(row)
+        }
+        if (row != null) {
+            if (row.alpha != 0f) row.alpha = 0f
+            val cells = visibleCells(row)
+            if (cells.size >= 3) {
+                currentCells = cells
+                lastCells = cells
+                updateBounds(row)
+                val now = SystemClock.uptimeMillis()
+                val selectionLocked = pendingSelection >= 0 && now < pendingUntil
+                detectSelection(cells)?.let { s ->
+                    if (!selectionLocked && s.selected != selected) selected = s.selected
+                    if (s.accent != lastAccent) {
+                        lastAccent = s.accent
+                        accent = Color(s.accent)
+                    }
+                    val systemDark = (decor.resources.configuration.uiMode and
+                        android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+                    val targetDark = io.github.offlineglass.config.ModuleBarSettings.resolveDark(
+                        decor.context, AMAP_PACKAGE, s.dark, systemDark)
+                    if (dark != targetDark) dark = targetDark
+                }
+                if (!selectionLocked) pendingSelection = -1
+                captureIfNeeded(cells)
+                setOverlayVisible(true)
+                return
             }
         }
-        val needCapture = !firstCaptureDone || tabs.size != cells.size || tabs.any { it.normal == null }
-        if (needCapture) {
-            val captured = captureTabs(cells)
-            if (captured.isNotEmpty() && (captured.any { it.normal != null } || tabs.isEmpty())) {
-                tabs = captured
-                firstCaptureDone = captured.all { it.normal != null }
-            }
+        if (ridePersistent && lastCells.isNotEmpty() && tabs.isNotEmpty()) {
+            currentCells = emptyList()
+            applySavedBounds()
+            setOverlayVisible(true)
+        } else {
+            currentCells = emptyList()
+            setOverlayVisible(false)
         }
     }
 
-    private fun visibleCells(): List<ViewGroup> {
+    private fun setOverlayVisible(show: Boolean) {
+        val target = if (show) View.VISIBLE else View.GONE
+        if (view.visibility != target) view.visibility = target
+    }
+
+    private fun updateBounds(row: ViewGroup) {
+        if (decor !is FrameLayout || !::view.isInitialized) return
+        val rowLoc = IntArray(2)
+        val decorLoc = IntArray(2)
+        row.getLocationInWindow(rowLoc)
+        decor.getLocationInWindow(decorLoc)
+        val pad = (12f * decor.resources.displayMetrics.density).toInt()
+        val left = (rowLoc[0] - decorLoc[0] - pad).coerceAtLeast(0)
+        val top = rowLoc[1] - decorLoc[1] - pad
+        val width = row.width + pad * 2
+        val height = row.height + pad * 2
+        if (width <= 0 || height <= 0) return
+        applyBounds(left, top, width, height)
+    }
+
+    private fun applySavedBounds() {
+        if (lastLeft < 0 || lastTop < 0 || lastWidth <= 0 || lastHeight <= 0) return
+        applyBounds(lastLeft, lastTop, lastWidth, lastHeight)
+    }
+
+    private fun applyBounds(left: Int, top: Int, width: Int, height: Int) {
+        if (lastLeft == left && lastTop == top && lastWidth == width && lastHeight == height) return
+        lastLeft = left
+        lastTop = top
+        lastWidth = width
+        lastHeight = height
+        val lp = view.layoutParams as? FrameLayout.LayoutParams ?: return
+        lp.width = width
+        lp.height = height
+        lp.leftMargin = left
+        lp.topMargin = top
+        lp.gravity = Gravity.TOP or Gravity.START
+        view.layoutParams = lp
+    }
+
+    private fun visibleCells(row: ViewGroup): List<ViewGroup> {
         val id = row.resources.getIdentifier("tab_bar_item_parent", "id", AMAP_PACKAGE)
         val out = ArrayList<ViewGroup>()
         for (i in 0 until row.childCount) {
@@ -334,6 +352,20 @@ internal class AmapBarController(
         return out
     }
 
+    private fun captureIfNeeded(cells: List<ViewGroup>) {
+        // Don't rescan icons between the optimistic click and the actual page transition:
+        // the old page still shows its previous tab selected, which would capture a filled glyph.
+        if (pendingSelection >= 0 && SystemClock.uptimeMillis() < pendingUntil) return
+        val needCapture = selected != lastCaptureSelected || tabs.size != cells.size || tabs.any { it.normal == null }
+        if (!needCapture) return
+        val captured = captureTabs(cells)
+        if (captured.isNotEmpty()) {
+            tabs = captured
+            lastCaptureSelected = selected
+            lastDark = dark
+        }
+    }
+
     private data class Selection(val selected: Int, val accent: Int, val dark: Boolean)
 
     private fun detectSelection(cells: List<ViewGroup>): Selection? {
@@ -343,7 +375,7 @@ internal class AmapBarController(
             colors.add(tv?.currentTextColor ?: 0xFF474747.toInt())
         }
         var bgSelected = -1
-        val bgId = row.resources.getIdentifier("tab_bg_layer", "id", AMAP_PACKAGE)
+        val bgId = decor.resources.getIdentifier("tab_bg_layer", "id", AMAP_PACKAGE)
         if (bgId != View.NO_ID) {
             for (i in cells.indices) {
                 val bg = findFirstById(cells[i], bgId)
@@ -432,8 +464,13 @@ internal class AmapBarController(
             val labelView = findLabel(cell)
             val label = labelView?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                 ?: AmapHonorBar.defaultLabel(i)
-            val icon = findIcon(cell)?.let { AmapHonorBar.captureIcon(it) }
-            out.add(HonorTabIcons(icon, null, label, null))
+            val existing = tabs.getOrNull(i)
+            val iconView = findIcon(cell)
+            val captured = if (iconView != null) AmapHonorBar.captureIcon(iconView) else null
+            // Amap swaps selected tabs to a filled glyph. Keep the neutral glyph captured
+            // while the tab was unselected so the Honor accent mask owns the selected color.
+            val normal = if (i == selected) existing?.normal ?: captured else captured ?: existing?.normal
+            out.add(HonorTabIcons(normal, null, label, existing?.badge))
         }
         return out
     }
@@ -506,14 +543,189 @@ internal class AmapBarController(
     }
 
     private fun clickTab(index: Int) {
-        val cell = visibleCells().getOrNull(index) ?: return
-        if (index != selected) selected = index
+        pendingSelection = index
+        pendingUntil = SystemClock.uptimeMillis() + 2500L
+        selected = index
+        if (ridePersistent) {
+            if (index == 3) return
+            leaveRideThenClick(index)
+            return
+        }
+        if (currentCells.isEmpty() && index == 3) {
+            ridePersistent = true
+            return
+        }
+        val cells = if (currentCells.isNotEmpty()) currentCells else lastCells
+        val cell = cells.getOrNull(index) ?: return
+        if (index == 3) ridePersistent = true
+        performCellClick(cell)
+    }
+
+    private fun performCellClick(cell: View) {
         var clicked = false
         runCatching { clicked = cell.performClick() }
         if (!clicked) {
             findClickableDescendant(cell)?.let { c -> runCatching { clicked = c.performClick() } }
         }
         if (!clicked) dispatchTap(cell)
+    }
+
+    private fun leaveRideThenClick(index: Int) {
+        rideLeavePending = true
+        val token = ++rideLeaveToken
+        activity.runOnUiThread {
+            if (rideLeavePending && token == rideLeaveToken) {
+                runCatching { activity.onBackPressed() }
+            }
+        }
+        decor.postDelayed({ rideLeaveStep(token, index, 0) }, 140L)
+    }
+
+    private fun rideLeaveStep(token: Int, index: Int, attempt: Int) {
+        if (!rideLeavePending || token != rideLeaveToken) return
+        val abandon = findDialogAction("放弃")
+        if (abandon != null) {
+            var clicked = false
+            runCatching { clicked = abandon.performClick() }
+            if (!clicked) {
+                abandon.parent?.let { p -> if (p is View) runCatching { clicked = p.performClick() } }
+            }
+            if (!clicked) dispatchTap(abandon)
+            decor.postDelayed({ rideLeaveStep(token, index, attempt + 1) }, 280L)
+            return
+        }
+        val row = AmapHonorBar.findActiveRow(decor)
+        if (row != null) {
+            bindActiveRow(row)
+            val cells = visibleCells(row)
+            val cell = cells.getOrNull(index)
+            if (cell != null) {
+                rideLeavePending = false
+                pendingSelection = index
+                pendingUntil = SystemClock.uptimeMillis() + 1500L
+                selected = index
+                ridePersistent = false
+                performCellClick(cell)
+                return
+            }
+        }
+        if (attempt >= 2) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastRideDialogTapAt >= 420L) {
+                lastRideDialogTapAt = now
+                tapRideAbandonByPosition()
+            }
+        }
+        if (attempt >= 26) {
+            rideLeavePending = false
+            return
+        }
+        decor.postDelayed({ rideLeaveStep(token, index, attempt + 1) }, 120L)
+    }
+
+    private fun tapRideAbandonByPosition() {
+        val w = decor.width
+        val h = decor.height
+        if (w <= 0 || h <= 0) return
+        val density = decor.resources.displayMetrics.density
+        val sx = w / 2f - 70f * density
+        val sy = h / 2f + 49f * density
+        val decorLoc = IntArray(2)
+        decor.getLocationInWindow(decorLoc)
+        val xWin = sx + decorLoc[0]
+        val yWin = sy + decorLoc[1]
+        val chain = ArrayList<View>()
+        var node: View = decor
+        chain.add(node)
+        while (node is ViewGroup) {
+            var next: View? = null
+            for (i in node.childCount - 1 downTo 0) {
+                val c = node.getChildAt(i)
+                if (c.visibility != View.VISIBLE || c.width <= 0 || c.height <= 0) continue
+                val loc = IntArray(2)
+                c.getLocationInWindow(loc)
+                val cx = xWin - loc[0]
+                val cy = yWin - loc[1]
+                if (cx >= 0f && cy >= 0f && cx <= c.width.toFloat() && cy <= c.height.toFloat()) {
+                    next = c
+                    break
+                }
+            }
+            if (next == null) break
+            chain.add(next)
+            node = next
+        }
+        for (i in chain.indices.reversed()) {
+            val v = chain[i]
+            val loc = IntArray(2)
+            v.getLocationInWindow(loc)
+            if (dispatchTapAt(v, xWin - loc[0], yWin - loc[1])) return
+        }
+    }
+
+    private fun dispatchTapAt(view: View, x: Float, y: Float): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0)
+        val up = MotionEvent.obtain(now, now + 50, MotionEvent.ACTION_UP, x, y, 0)
+        down.source = InputDevice.SOURCE_TOUCHSCREEN
+        up.source = InputDevice.SOURCE_TOUCHSCREEN
+        return try {
+            val downResult = view.dispatchTouchEvent(down)
+            val upResult = view.dispatchTouchEvent(up)
+            downResult || upResult
+        } catch (_: Throwable) {
+            false
+        } finally {
+            down.recycle()
+            up.recycle()
+        }
+    }
+
+    private fun findDialogAction(label: String): View? {
+        return try {
+            val wmg = Class.forName("android.view.WindowManagerGlobal")
+            val instance = wmg.getMethod("getInstance").invoke(null)
+            val field = wmg.getDeclaredField("mViews")
+            field.isAccessible = true
+            val roots = field.get(instance) as? List<*> ?: return null
+            for (root in roots) {
+                if (root is View) findTextAction(root, label)?.let { return it }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun findTextAction(view: View, label: String): View? {
+        if (view.visibility != View.VISIBLE) return null
+        val text = when {
+            view is TextView -> view.text?.toString()?.trim()
+            else -> {
+                val desc = view.contentDescription?.toString()?.trim()
+                if (!desc.isNullOrEmpty()) desc else try {
+                    view.createAccessibilityNodeInfo()?.text?.toString()?.trim()
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+        }
+        if (text == label) {
+            var target: View? = view
+            while (target != null) {
+                if (target.hasOnClickListeners()) return target
+                target = target.parent as? View
+            }
+            var clickable: View? = view
+            while (clickable != null && !clickable.isClickable) clickable = clickable.parent as? View
+            return clickable ?: view
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findTextAction(view.getChildAt(i), label)?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun findClickableDescendant(view: View): View? {
@@ -544,22 +756,13 @@ internal class AmapBarController(
     }
 
     private fun cleanup() {
+        layoutListener?.let { runCatching { decor.viewTreeObserver.removeOnGlobalLayoutListener(it) } }
+        layoutListener = null
         preDraw?.let { runCatching { decor.viewTreeObserver.removeOnPreDrawListener(it) } }
         preDraw = null
         if (::view.isInitialized && view.parent != null) {
             runCatching { (view.parent as? ViewGroup)?.removeView(view) }
         }
         AmapHonorBar.controllers.remove(decor)
-    }
-
-    companion object {
-        private fun findHost(row: ViewGroup): ViewGroup {
-            var parent = row.parent
-            while (parent is ViewGroup) {
-                if (parent is FrameLayout) return parent
-                parent = parent.parent as? ViewGroup
-            }
-            return (row.rootView as? ViewGroup) ?: row
-        }
     }
 }

@@ -579,10 +579,11 @@ final class LiquidGlassHostLayout extends FrameLayout {
 
     private static boolean resolveDark(Context context, Boolean bool) {
         HostApp hostAppApp = LiquidGlassModule.app();
-        if (hostAppApp != null && hostAppApp.preferTextColorProbe && bool != null) {
-            return bool.booleanValue();
-        }
-        return isSystemNight(context);
+        boolean systemDark = isSystemNight(context);
+        boolean contentDark = (hostAppApp != null && hostAppApp.preferTextColorProbe && bool != null)
+                ? bool.booleanValue() : systemDark;
+        return io.github.offlineglass.config.ModuleBarSettings.resolveDark(
+                context, context.getPackageName(), contentDark, systemDark);
     }
 
     private static String darkSource(Boolean bool) {

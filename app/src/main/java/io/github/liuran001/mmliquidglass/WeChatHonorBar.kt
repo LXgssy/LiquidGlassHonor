@@ -130,20 +130,28 @@ private class ModuleResourcesContext(
  * against the host APK and crashes; give the ComposeView a context backed by our module APK.
  */
 internal fun moduleResourcesContext(base: Context): Context {
-    val apk = LiquidGlassModule.moduleApkPath()
-    if (!apk.isNullOrEmpty()) {
+    var apk = LiquidGlassModule.moduleApkPath()
+    if (apk.isNullOrEmpty() || !java.io.File(apk).exists()) {
+        apk = runCatching {
+            base.packageManager.getApplicationInfo(BuildConfig.APPLICATION_ID, 0).sourceDir
+        }.getOrNull() ?: apk
+    }
+    if (!apk.isNullOrEmpty() && java.io.File(apk).exists()) {
         runCatching {
             val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
             val addAssetPath = AssetManager::class.java.getMethod("addAssetPath", String::class.java)
             addAssetPath.invoke(assets, apk)
             val hostRes = base.resources
             val res = Resources(assets, hostRes.displayMetrics, hostRes.configuration)
+            LiquidGlassModule.log(4, "moduleResourcesContext=module apk=" + apk)
             return ModuleResourcesContext(base, res, assets)
         }
     }
-    return runCatching {
+    val fallback = runCatching {
         base.createPackageContext(BuildConfig.APPLICATION_ID, Context.CONTEXT_IGNORE_SECURITY)
-    }.getOrDefault(base)
+    }.getOrNull()
+    LiquidGlassModule.log(4, "moduleResourcesContext=" + if (fallback != null) "pkg" else "host-fallback")
+    return fallback ?: base
 }
 
 object WeChatHonorBar {
@@ -157,6 +165,9 @@ object WeChatHonorBar {
             attachComposeOwners(activity.window.decorView, owner)
         }
         val compose = ComposeView(moduleResourcesContext(host.context)).apply {
+            // This overlay mirrors a native bar; keep it out of the accessibility tree so
+            // Compose never resolves its library string ids through the host resource table.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             attachComposeOwners(this, owner)
             clipChildren = false
@@ -295,6 +306,8 @@ class WeChatHonorBarController internal constructor(
                     accentColor = accent,
                     tabContentColor = contentColor,
                     surfaceContainer = Color.Transparent,
+                    selectedMaskWidthInset = 1.dp,
+                    restingIndicatorExpand = if (isQq) 1.dp else 0.dp,
                 ) { activate ->
                     list.forEachIndexed { index, tab ->
                         HonorGlassBottomBarItem(

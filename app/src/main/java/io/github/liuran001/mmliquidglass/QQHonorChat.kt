@@ -279,7 +279,7 @@ object QQHonorChat {
             }
         }
 
-        private fun isDark(): Boolean {
+        fun isDark(): Boolean {
             val ink = (views.editor as? EditText)?.currentTextColor ?: 0
             return if (Color.alpha(ink) == 0) {
                 GlassDialog.night(decor.context)
@@ -447,6 +447,8 @@ object QQHonorChat {
         private val rowClipChildren = row.clipChildren
         private val rowClipToPadding = row.clipToPadding
         private var fallback: GradientDrawable? = null
+        private var fallbackDark = watcher.isDark()
+        private var nativeApplied = false
         private var lastRadius = -1f
         internal val glass: View
         internal val frame: FrameLayout
@@ -461,8 +463,8 @@ object QQHonorChat {
             fallback = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = radius
-                setColor(Color.argb(214, 255, 255, 255))
-                setStroke(max(1, (0.75f * density).toInt()), Color.argb(150, 255, 255, 255))
+                setColor(fallbackFill(fallbackDark))
+                setStroke(strokeWidth(), fallbackStroke(fallbackDark))
             }
             glass.background = fallback
             glass.alpha = 1f
@@ -505,6 +507,7 @@ object QQHonorChat {
                 }
                 lastRadius = applyRadius
                 fallback?.cornerRadius = applyRadius
+                nativeApplied = ok
                 if (!ok) glass.background = fallback
                 LiquidGlassModule.log(4, "QQ honor input applied=$ok glass=" + glass.width + "x" + glass.height +
                     " host=" + host0.width + "x" + host0.height +
@@ -552,7 +555,31 @@ object QQHonorChat {
             action?.sync(glass, frame)
         }
 
-        override fun update() {}
+        private fun strokeWidth(): Int = max(1, (0.75f * density).toInt())
+
+        private fun fallbackFill(dark: Boolean): Int =
+            if (dark) Color.argb(214, 28, 29, 32) else Color.argb(214, 255, 255, 255)
+
+        private fun fallbackStroke(dark: Boolean): Int =
+            if (dark) Color.argb(110, 255, 255, 255) else Color.argb(150, 255, 255, 255)
+
+        /** Keep the pre-native placeholder in the conversation's tone so dark AIO does not flash white. */
+        private fun updateFallbackTone(dark: Boolean) {
+            val fb = fallback ?: return
+            if (fallbackDark == dark) return
+            fallbackDark = dark
+            fb.setColor(fallbackFill(dark))
+            fb.setStroke(strokeWidth(), fallbackStroke(dark))
+            if (!nativeApplied) {
+                glass.background = fb
+                glass.invalidate()
+            }
+        }
+
+        override fun update() {
+            updateFallbackTone(watcher.isDark())
+        }
+
         override fun detach() {
             if (row.background === ColorDrawable(Color.TRANSPARENT) || row.background === rowBackground) {
                 row.background = rowBackground

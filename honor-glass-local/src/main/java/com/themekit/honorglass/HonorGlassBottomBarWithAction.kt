@@ -61,11 +61,17 @@ fun HonorGlassBottomBarWithAction(
     accentColor: Color = MiuixTheme.colorScheme.primary,
     tabContentColor: Color = MiuixTheme.colorScheme.onSurface,
     surfaceContainer: Color = MiuixTheme.colorScheme.surfaceContainer,
+    glassColorMode: Int = -1,
+    glassTint: Color = Color.Transparent,
+    actionGlassColorMode: Int = glassColorMode,
+    actionGlassTint: Color = glassTint,
     actionContentColor: Color = MiuixTheme.colorScheme.onSurface,
     actionEnabled: Boolean = true,
     actionSize: Dp = 52.dp,
     actionGap: Dp = 12.dp,
     actionFallbackColor: Int = 0x66FFFFFF,
+    selectedMaskWidthInset: Dp = 0.dp,
+    overlayContent: @Composable BoxScope.() -> Unit = {},
     content: @Composable RowScope.((Int) -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -136,6 +142,10 @@ fun HonorGlassBottomBarWithAction(
             accentColor = accentColor,
             tabContentColor = tabContentColor,
             surfaceContainer = surfaceContainer,
+            glassColorMode = glassColorMode,
+            glassTint = glassTint,
+            selectedMaskWidthInset = selectedMaskWidthInset,
+            overlayContent = overlayContent,
             content = content,
         )
         HonorGlassButton(
@@ -147,6 +157,8 @@ fun HonorGlassBottomBarWithAction(
             glassMode = actionGlassMode,
             enabled = actionEnabled,
             fallbackColor = actionFallbackColor,
+            glassColorMode = actionGlassColorMode,
+            glassTint = actionGlassTint,
             contentColor = actionContentColor,
             content = actionContent,
         )
